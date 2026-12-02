@@ -4,6 +4,11 @@ import profile from "../content/profile.json" with { type: "json" };
 import evidence from "../content/evidence.json" with { type: "json" };
 import { candidateSources } from "./fit-requirements.mjs";
 import { buildFitReport } from "./fit.mjs";
+import {
+  openAIEnabled,
+  stopOpenAIForProcess,
+  providerCreditStopTripped,
+} from "./openai-credits.mjs";
 
 // Classification categories for job requirements and excluded categories for filtering
 const requirementCategories = [
@@ -17,10 +22,7 @@ const resultTypes = { direct: ["matched", "Meets", "DIRECT"], equivalent: ["matc
   exceeds: ["matched", "Exceeds", "EXCEEDS"], adjacent: ["partial", "Partially Meets", "ADJACENT"],
   none: ["gap", "Gap", "NONE"] };
 
-// Determines the appropriate source URL for a given item.
-// If the item has associated evidence, returns the URL to the evidence PDF.
-// Otherwise, returns the profile source URL.
-// Returns the source URL for a given item, either from evidence or the profile source.
+// Prefer a linked evidence PDF; otherwise cite the profile source.
 function sourceFor(item) {
   const record = evidence.find((record) => item.evidenceIds?.includes(record.id));
   return record ? `/evidence/${record.id}.pdf` : profile.source;
@@ -282,6 +284,7 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
         : "The AI assessment service is unavailable. Please try again.", 503);
   }
   if (!response.ok) {
+    stopOpenAIForProcess(response.status);
     throw new FitAnalysisError(`service_http_${response.status}`,
       "The AI assessment service is unavailable. Please try again later.", 503);
   }
@@ -307,7 +310,17 @@ export async function analyzeFitWithAI(jobDescription, {
   apiKey = process.env.OPENAI_API_KEY?.trim() || "",
   model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna",
   fetchImpl = fetch,
+  isOpenAIEnabled = openAIEnabled,
 } = {}) {
+  if (!isOpenAIEnabled() || providerCreditStopTripped()) {
+    throw new FitAnalysisError(
+      providerCreditStopTripped() ? "provider_credit_stop" : "provider_cost_guard",
+      providerCreditStopTripped()
+        ? "AI fit analysis is disabled after a provider credit/rate-limit response."
+        : "AI fit analysis is unavailable until the owner enables calls and confirms the provider spending limit.",
+      503,
+    );
+  }
   if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey) || !/^[a-z0-9._-]{1,80}$/i.test(model)) {
     throw new FitAnalysisError("configuration", "AI fit analysis is not configured. Please contact the site owner.", 503);
   }

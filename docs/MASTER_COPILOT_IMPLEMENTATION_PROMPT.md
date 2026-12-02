@@ -1,3 +1,11 @@
+> **Historical implementation prompt:** This file is retained as planning
+> material and is not an authoritative description of the current application
+> or approved remaining work. It contains superseded local-JSON Guide retrieval
+> instructions. Use [current requirements](./PRODUCT_REQUIREMENTS.md),
+> [implemented architecture](./ARCHITECTURE.md), and
+> [current integration status](./INTERACTIONS_AND_AZURE_SQL.md) as the current
+> references.
+
 You are acting as the lead software architect and implementation engineer for this repository.
 
 Your primary objective is to build the first production-ready version of this portfolio application using the documentation already present in the repository.

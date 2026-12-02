@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
+import urllib.error
 from unittest.mock import patch
+
+import pytest
 
 from scripts.build_corpus import CONTENT_DIR, build_corpus
 from scripts.chunk_content import chunk_documents, chunk_text
-from scripts.generate_embeddings import generate
+from scripts.generate_embeddings import generate, request_embeddings
 
 
 def test_corpus_contains_sourced_profile_and_project_content() -> None:
@@ -29,8 +35,7 @@ def test_corpus_contains_sourced_profile_and_project_content() -> None:
         in by_id["profile-summary"]["source"]
     )
     assert all(
-        document["source"].startswith(("https://", "/"))
-        for document in documents
+        document["source"].startswith(("https://", "/")) for document in documents
     )
     assert "evidence-wes-report" in by_id
     assert by_id["evidence-wes-report"]["source"] == "/evidence/wes-report.pdf"
@@ -110,3 +115,71 @@ def test_generate_batches_and_keeps_embedding_ids() -> None:
         {"id": "one", "vector": [1.0, 0.0]},
         {"id": "two", "vector": [0.0, 1.0]},
     ]
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {},
+        {"OPENAI_FREE_CREDITS_ONLY": "true"},
+        {"OPENAI_CALLS_ENABLED": "true"},
+        {"OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true"},
+        {
+            "OPENAI_CALLS_ENABLED": "true",
+            "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "TRUE",
+        },
+    ],
+)
+def test_embedding_request_fails_closed_without_both_flags(
+    flags: dict[str, str],
+) -> None:
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch("scripts.generate_embeddings.urllib.request.urlopen") as urlopen,
+    ):
+        with pytest.raises(RuntimeError, match="provider spending limit"):
+            request_embeddings(["synthetic text"], "test-key-not-used", "test-model")
+        urlopen.assert_not_called()
+
+
+def test_embedding_request_uses_operator_opt_in_with_mocked_provider() -> None:
+    flags = {
+        "OPENAI_CALLS_ENABLED": "true",
+        "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true",
+    }
+    response = io.BytesIO(
+        json.dumps({"data": [{"index": 0, "embedding": [1.0]}]}).encode()
+    )
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch(
+            "scripts.generate_embeddings.urllib.request.urlopen", return_value=response
+        ) as urlopen,
+    ):
+        assert request_embeddings(["synthetic"], "test-key-not-used", "test-model") == [
+            [1.0]
+        ]
+        assert urlopen.call_count == 1
+        request = urlopen.call_args.args[0]
+        assert json.loads(request.data)["input"] == ["synthetic"]
+
+
+@pytest.mark.parametrize("status", [402, 429])
+def test_embedding_batches_stop_on_provider_credit_or_rate_error(status: int) -> None:
+    flags = {
+        "OPENAI_CALLS_ENABLED": "true",
+        "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true",
+    }
+    corpus = [{"id": str(index), "text": "synthetic"} for index in range(65)]
+    failure = urllib.error.HTTPError(
+        "https://example.invalid", status, "test", {}, None
+    )
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch(
+            "scripts.generate_embeddings.urllib.request.urlopen", side_effect=failure
+        ) as urlopen,
+    ):
+        with pytest.raises(RuntimeError, match=f"HTTP {status}"):
+            generate(corpus, "test-key-not-used", "test-model")
+        assert urlopen.call_count == 1

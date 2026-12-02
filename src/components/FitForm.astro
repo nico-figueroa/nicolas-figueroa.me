@@ -1,6 +1,7 @@
 ---
 // FitForm.astro - Displays a form for checking Nico's fit for a job description.
 import ResponsiveCard from "./ResponsiveCard.astro";
+import ResponseFeedback from "./ResponseFeedback.astro";
 ---
 
 <form class="mt-10 w-full min-w-0 space-y-4" data-fit-form>
@@ -149,6 +150,9 @@ import ResponsiveCard from "./ResponsiveCard.astro";
     <p class="mt-2 leading-7 text-[var(--muted)]">Benefits, employer commentary and application information are classified separately and never scored.</p>
     <ul class="mt-3 list-inside list-disc space-y-2" data-fit-excluded></ul>
   </ResponsiveCard>
+  <div class="report-span">
+    <ResponseFeedback module="fit" />
+  </div>
 </section>
 
 <script>
@@ -221,6 +225,7 @@ import ResponsiveCard from "./ResponsiveCard.astro";
         ? "Reading the job-description file…"
         : "Comparing the job description with documented portfolio evidence…");
     results.hidden = true;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "fit" } }));
     if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
 
     try {
@@ -423,6 +428,11 @@ import ResponsiveCard from "./ResponsiveCard.astro";
         growthLevels.append(card);
       }
       results.hidden = false;
+      if (typeof payload.interactionId === "string") {
+        document.dispatchEvent(new CustomEvent("response-ready", {
+          detail: { module: "fit", interactionId: payload.interactionId },
+        }));
+      }
       status.textContent = "AI assessment complete. Evidence references were validated and the score was calculated from the assessed requirements.";
       results.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",

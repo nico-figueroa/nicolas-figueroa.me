@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { beforeEach, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { analyzeFitWithAI, fitSources, FitAnalysisError, jobPassages,
   validateClassification, validateModelAssessment } from "../src/server/fit-ai.mjs";
 import { handleFitAnalysis } from "../functions/check-nicos-fit.mjs";
 import { summarizeFit } from "../src/scripts/fit-summary.mjs";
+import { resetOpenAICreditsCircuit } from "../src/server/openai-credits.mjs";
+
+beforeEach((t) => {
+  resetOpenAICreditsCircuit();
+  const names = ["OPENAI_FREE_CREDITS_ONLY", "OPENAI_CALLS_ENABLED",
+    "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED"];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    resetOpenAICreditsCircuit();
+  });
+});
 
 const source = fitSources.find((item) => item.title === "Python");
 const job = `About the job
@@ -74,6 +91,7 @@ function assessmentPayload(value) {
 function mockedOptions(classified = classification(), assessed = assessment()) {
   const calls = [];
   return { calls, apiKey: "test-only", model: "gpt-4.1-mini",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (url, init) => {
       const body = JSON.parse(init.body);
       calls.push({ url, body });
@@ -137,6 +155,68 @@ test("LLM Fit scores only classified criteria and derives every report surface f
   const summary = summarizeFit(result);
   assert.equal(summary.gapCount, 2);
   assert.ok(summary.paragraph.endsWith(result.summary));
+});
+
+test("Fit fails closed without operator opt-in and makes no provider request", async () => {
+  delete process.env.OPENAI_FREE_CREDITS_ONLY;
+  let calls = 0;
+  await assert.rejects(
+    () => analyzeFitWithAI(job, {
+      apiKey: "test-only",
+      fetchImpl: async () => { calls += 1; throw new Error("must not be called"); },
+    }),
+    (error) => error instanceof FitAnalysisError && error.code === "provider_cost_guard",
+  );
+  assert.equal(calls, 0);
+});
+
+test("Fit uses the real operator gate for both mocked provider calls", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  const options = mockedOptions();
+  delete options.isOpenAIEnabled;
+  const result = await analyzeFitWithAI(job, options);
+  assert.equal(result.assessmentMode, "llm-grounded");
+  assert.equal(options.calls.length, 2);
+});
+
+test("Fit stops further requests in the process after provider 402 or 429", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  for (const status of [402, 429]) {
+    resetOpenAICreditsCircuit();
+    let calls = 0;
+    const options = {
+      apiKey: "test-only",
+      fetchImpl: async () => { calls += 1; return new Response("", { status }); },
+    };
+    await assert.rejects(() => analyzeFitWithAI(job, options), FitAnalysisError);
+    assert.equal(calls, 1);
+    await assert.rejects(
+      () => analyzeFitWithAI(job, options),
+      (error) => error instanceof FitAnalysisError && error.code === "provider_credit_stop",
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test("Fit stops after an assessment-stage provider failure", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  for (const status of [402, 429]) {
+    resetOpenAICreditsCircuit();
+    const mock = mockedOptions();
+    let calls = 0;
+    const options = { apiKey: "test-only", fetchImpl: async (url, init) => {
+      calls += 1;
+      return calls === 1 ? mock.fetchImpl(url, init) : new Response("", { status });
+    } };
+    await assert.rejects(() => analyzeFitWithAI(job, options), FitAnalysisError);
+    assert.equal(calls, 2);
+    await assert.rejects(() => analyzeFitWithAI(job, options),
+      (error) => error instanceof FitAnalysisError && error.code === "provider_credit_stop");
+    assert.equal(calls, 2);
+  }
 });
 
 test("classification preserves benefits-administration work and genuine preferences, independent of headings", async () => {
@@ -268,7 +348,13 @@ test("punctuated concept keys are normalized without losing technology distincti
   assert.deepEqual(classified.map((entry) => entry.id), ["requirement-1", "requirement-2", "requirement-3"]);
 });
 
-test("the complete pasted TCS description produces a report with all criteria assessed once", async () => {
+test("the complete pasted TCS description produces a report with all criteria assessed once", async (t) => {
+  const previousInteractionSecret = process.env.INTERACTION_ID_SECRET;
+  process.env.INTERACTION_ID_SECRET = "test-only-interaction-signing-key-32";
+  t.after(() => {
+    if (previousInteractionSecret === undefined) delete process.env.INTERACTION_ID_SECRET;
+    else process.env.INTERACTION_ID_SECRET = previousInteractionSecret;
+  });
   const description = await readFile(new URL("./fixtures/tcs-developer.txt", import.meta.url), "utf8");
   const calls = [];
   const response = await handleFitAnalysis(new Request("https://test.local/fit", {
@@ -276,6 +362,7 @@ test("the complete pasted TCS description produces a report with all criteria as
     body: JSON.stringify({ jobDescription: description }),
   }), { ip: "fit-tcs-complete" }, {
     apiKey: "test-only",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (_url, init) => {
       const request = JSON.parse(init.body);
       calls.push(request);
@@ -300,6 +387,7 @@ test("the complete pasted TCS description produces a report with all criteria as
   });
   const result = await response.json();
   assert.equal(response.status, 200, JSON.stringify(result));
+  assert.match(result.interactionId, /^[A-Za-z0-9_-]{1,212}\.[A-Za-z0-9_-]{43}$/);
   assert.ok(result.requirements.length >= 10);
   assert.ok(result.excludedContent.length >= 8);
   assert.ok(!result.requirements.some((entry) => /salary|parental|reimbursement|insurance/i.test(entry.sourceText)));
@@ -312,15 +400,17 @@ test("AI errors produce explicit failures with no deterministic fallback or scor
   const loggedErrors = t.mock.method(console, "error", () => {});
   for (const [label, fetchImpl] of [
     ["unavailable", async () => new Response("", { status: 429 })],
+    ["credit exhaustion", async () => new Response("", { status: 402 })],
     ["network", async () => { throw new TypeError("network disconnected"); }],
     ["incomplete", async () => modelResponse(classification(), { status: "incomplete" })],
     ["refusal", async () => Response.json({ status: "completed", output: [{ content: [{ type: "refusal" }] }] })],
     ["malformed", async () => Response.json({ status: "completed", output: [{ content: [{ type: "output_text", text: "not JSON" }] }] })],
     ["missing-passages", async () => modelResponse({ passages: {} })],
   ]) {
+    resetOpenAICreditsCircuit();
     const response = await handleFitAnalysis(new Request("https://test.local/fit", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobDescription: job }),
-    }), { ip: `fit-ai-${label}` }, { apiKey: "test-only", fetchImpl });
+    }), { ip: `fit-ai-${label}` }, { apiKey: "test-only", fetchImpl, isOpenAIEnabled: () => true });
     const payload = await response.json();
     assert.ok(response.status >= 500, label);
     assert.ok(payload.error, label);
@@ -328,6 +418,7 @@ test("AI errors produce explicit failures with no deterministic fallback or scor
   }
   assert.deepEqual(loggedErrors.mock.calls.map((call) => call.arguments), [
     ["Fit assessment failed", { code: "service_http_429" }],
+    ["Fit assessment failed", { code: "service_http_402" }],
     ["Fit assessment failed", { code: "service_unavailable" }],
     ["Fit assessment failed", { code: "classification_incomplete" }],
     ["Fit assessment failed", { code: "invalid_assessment" }],

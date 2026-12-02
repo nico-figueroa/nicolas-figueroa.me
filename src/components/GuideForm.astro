@@ -1,5 +1,8 @@
-<!-- GuideForm.astro - Displays a guide form for users to ask questions and receive answers based on portfolio sources. -->
+---
+import ResponseFeedback from "./ResponseFeedback.astro";
+---
 
+<!-- GuideForm.astro - Displays a guide form for users to ask questions and receive answers based on portfolio sources. -->
 <form class="mt-10 w-full min-w-0 space-y-4" data-guide-form>
   <div>
     <label class="font-medium" for="guide-question">What would you like to know?</label>
@@ -12,7 +15,8 @@
       aria-describedby="guide-help"
     ></textarea>
     <p class="mt-2 text-sm text-[var(--muted)]" id="guide-help">
-      Answers are limited to cited portfolio sources. Do not include private or sensitive information.
+      The Guide draws on portfolio source material, but generated details may be inaccurate.
+      Check the cited sources for important details. Do not include private or sensitive information.
       When AI is enabled, your question is shared with OpenAI.
       See the <a class="text-[var(--accent)] underline" href="/privacy-policy/">Privacy Policy</a>.
     </p>
@@ -27,13 +31,14 @@
     <div class="mt-3 space-y-4 leading-7 text-[var(--text)]" data-guide-answer></div>
     <p class="mt-3 rounded-lg border border-[var(--line)] px-4 py-3 text-sm text-[var(--muted)]" role="note" data-guide-disclaimer></p>
     <p class="mt-3 text-sm text-[var(--muted)]" data-guide-notice></p>
+    <ResponseFeedback module="guide" />
   </div>
   <div class="report-span">
     <h2 class="text-xl font-semibold">Supporting Evidence</h2>
     <ul class="report-subcards mt-3" data-guide-evidence></ul>
   </div>
   <div>
-    <h2 class="text-xl font-semibold">References</h2>
+    <h2 class="text-xl font-semibold" data-guide-sources-heading>References</h2>
     <ul class="mt-3 list-inside list-disc space-y-2" data-guide-sources></ul>
   </div>
   <div>
@@ -44,6 +49,7 @@
 
 <script>
   import { readApiResponse } from "../scripts/api-response.mjs";
+  import { safeGuideSourceUrl } from "../scripts/guide-links.mjs";
 
   const form = document.querySelector("[data-guide-form]");
   const questionField = document.querySelector("#guide-question");
@@ -144,8 +150,9 @@
       || !(disclaimer instanceof HTMLElement)
       || !(notice instanceof HTMLElement)
     ) return;
-    status.textContent = "Searching verified portfolio sources…";
+    status.textContent = "Searching portfolio sources…";
     results.hidden = true;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "guide" } }));
 
     try {
       const response = await fetch("/.netlify/functions/ai-guide", {
@@ -158,10 +165,13 @@
       renderAnswer(payload.answer);
       disclaimer.textContent = payload.aiStatus === "generated"
         ? "AI-generated response: details may be inaccurate or incomplete. Confirm important claims with the cited source links."
-        : "Evidence-only response: use the cited source links to confirm details and review their full context.";
+        : payload.aiStatus === "unavailable"
+          ? "Portfolio retrieval is unavailable. No answer was generated; browse the links below or try again later."
+          : "Evidence-only response: use the cited source links to confirm details and review their full context.";
       notice.textContent = payload.notice || "";
       const evidenceList = results.querySelector("[data-guide-evidence]");
       const sourceList = results.querySelector("[data-guide-sources]");
+      const sourceHeading = results.querySelector("[data-guide-sources-heading]");
       const suggestionList = results.querySelector("[data-guide-suggestions]");
       if (!(evidenceList instanceof HTMLUListElement)
         || !(sourceList instanceof HTMLUListElement)
@@ -170,6 +180,9 @@
       }
       evidenceList?.replaceChildren();
       sourceList?.replaceChildren();
+      if (sourceHeading instanceof HTMLElement) {
+        sourceHeading.textContent = payload.aiStatus === "unavailable" ? "Portfolio resources" : "References";
+      }
       suggestionList?.replaceChildren();
 
       for (const item of payload.supportingEvidence || []) {
@@ -178,18 +191,20 @@
         title.textContent = `${item.title}: `;
         const excerpt = document.createElement("span");
         excerpt.textContent = item.excerpt;
+        const sourceUrl = safeGuideSourceUrl(item.source);
         const source = document.createElement("a");
-        source.href = item.source;
+        if (sourceUrl) source.href = sourceUrl;
         source.textContent = ` Source: ${item.title}`;
         source.rel = "noreferrer";
         source.className = "text-[var(--accent)] underline";
         entry.replaceChildren(title, excerpt, source);
       }
-      for (const source of payload.citations || payload.sources || []) {
+      for (const [index, source] of (payload.citations || payload.sources || []).entries()) {
         const entry = appendListItem(sourceList, "");
         const link = document.createElement("a");
-        link.href = source.url;
-        link.textContent = source.title;
+        const sourceUrl = safeGuideSourceUrl(source.url);
+        if (sourceUrl) link.href = sourceUrl;
+        link.textContent = payload.aiStatus === "generated" ? `[${index + 1}] ${source.title}` : source.title;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.className = "text-[var(--accent)] underline";
@@ -209,9 +224,16 @@
       }
 
       results.hidden = false;
+      if (typeof payload.interactionId === "string") {
+        document.dispatchEvent(new CustomEvent("response-ready", {
+          detail: { module: "guide", interactionId: payload.interactionId },
+        }));
+      }
       status.textContent = payload.aiStatus === "generated"
         ? "Answer generated from cited evidence."
-        : "Showing evidence-only fallback.";
+        : payload.aiStatus === "unavailable"
+          ? "Portfolio retrieval is unavailable. Browse the resource links or try again later."
+          : "Showing evidence-only results.";
       results.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         block: "start",

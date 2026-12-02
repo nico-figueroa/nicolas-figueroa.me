@@ -75,8 +75,10 @@ export function sanitizeText(value, maximumLength) {
 }
 
 // Consume a rate limit token for the given identifier, returning whether the request is allowed and the retry-after time
-export function consumeRateLimit(identifier, now = Date.now()) {
-  const key = createHash("sha256").update(String(identifier || "unknown")).digest("hex");
+export function consumeRateLimit(identifier, now = Date.now(), scope = "default") {
+  const key = createHash("sha256")
+    .update(`${String(scope || "default")}:${String(identifier || "unknown")}`)
+    .digest("hex");
   if (requestWindows.size > 1_024) {
     for (const [storedKey, window] of requestWindows) {
       if (now - window.startedAt >= WINDOW_MS) requestWindows.delete(storedKey);

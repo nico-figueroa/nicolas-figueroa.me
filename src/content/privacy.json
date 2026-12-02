@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "November 3, 2026",
+  "lastUpdated": "December 1, 2026",
   "sections": [
     {
       "title": "About this policy",
@@ -11,16 +11,17 @@
     {
       "title": "The Guide and OpenAI",
       "paragraphs": [
-        "The Guide uses your submitted question to find relevant public portfolio evidence and answer your question. When its OpenAI service is enabled, your question is shared with OpenAI to create a search embedding and, when relevant evidence is found, to generate an answer using selected public portfolio excerpts.",
-        "Information submitted to the AI models is shared with OpenAI. This includes any personal information you choose to put in your question. OpenAI processes that information under its applicable API terms and privacy practices; the site cannot promise that OpenAI immediately deletes it or applies a particular retention period.",
-        "When OpenAI is unavailable or not configured, The Guide may return local source excerpts instead of a generated answer. Do not submit passwords, financial or health information, confidential material, or personal information about other people."
+        "When configured, The Guide sends your question to OpenAI to create a vector for exact Azure SQL retrieval and may send the question and retrieved portfolio excerpts to OpenAI to synthesize an answer. Generated answers cite exact quotes found in source excerpts; the application checks quote text, not whether a quote semantically proves the answer. If answer generation fails, the Guide shows retrieved excerpts only. If retrieval or its prerequisites fail, it shows links to public Resume, Projects, and Experience pages; it does not fall back to the checked-in local retrieval corpus.",
+        "OpenAI calls are disabled by default. Before enabling them, the account owner must manage and verify the user-approved $50/month provider-side limit shared by Guide and Fit. Enabling calls requires operator-set attestations; provider settings are not verified by those attestations. The limit can be overshot, and the application has no billing ledger or exact spending guarantee. The site cannot inspect provider settings, guarantee immediate deletion, or promise a provider retention period. Information submitted to an enabled AI feature, including personal information you choose to include, is processed by OpenAI under its applicable API terms and privacy practices.",
+        "Do not submit passwords, financial or health information, confidential material, or personal information about other people."
       ]
     },
     {
       "title": "Check Nico's Fit submissions",
       "paragraphs": [
         "Check Nico's Fit accepts pasted job descriptions, uploaded documents, or public HTTPS job-page URLs. The site's server extracts job-description text and shares it with OpenAI to classify requirements, benefits and commentary. Classified requirements and selected public portfolio records are then sent to OpenAI to assess supporting evidence, gaps and overall fit.",
-        "Information submitted to Fit's AI models is shared with OpenAI, including any personal information present in the extracted text. The application requests that these model responses not be stored for later API retrieval; this does not guarantee deletion or eliminate provider security or abuse-monitoring retention. OpenAI processing remains subject to its applicable API terms and privacy practices. Fit requires the AI service and does not silently substitute a rules-based assessment when it is unavailable.",
+        "Information submitted to Fit's AI models is shared with OpenAI, including any personal information present in the extracted text. Fit uses OpenAI for classification and evidence assessment; if the service is unavailable, Fit returns an error rather than a rules-based substitute. The application does not persist submitted prompts, job descriptions, uploaded documents, or generated answers in its records. It requests that model responses not be stored for later API retrieval; this does not guarantee deletion or eliminate provider security or abuse-monitoring retention. OpenAI processing remains subject to its applicable API terms and privacy practices.",
+        "OpenAI calls are disabled by default and require operator-set attestations for the user-approved $50/month provider-side limit shared across Guide and Fit. Before activation, the account owner must manage and verify this limit. The attestations do not verify provider settings. The limit can be overshot, and the application has no billing ledger or exact spending guarantee. The site cannot inspect the provider account settings or remaining balance.",
         "For a URL submission, the server requests the page from the external website, which may log that request. Upload only documents you are authorized to share, remove unnecessary personal information, and do not submit confidential job descriptions or sensitive data."
       ]
     },
@@ -36,13 +37,22 @@
       "title": "Technical information and cookies",
       "paragraphs": [
         "Netlify and other infrastructure providers may process technical request information, such as IP address, browser details, requested pages, and request time, for site delivery, security, troubleshooting, and abuse prevention. The site's rate-limiting code uses request identifiers in memory; it does not create a visitor account.",
-        "The site does not set analytics or advertising cookies. The theme toggle changes the current page's theme and does not save that preference to persistent browser storage. Hosting providers may apply their own essential technologies under their terms."
+        "The site does not set analytics or advertising cookies. If the owner dashboard is activated, it uses a strictly necessary Secure, HttpOnly, SameSite=Strict session cookie only for the authenticated owner; it is not used to identify visitors or link activity across visits. The theme toggle changes the current page's theme and does not save that preference to persistent browser storage. Hosting providers may apply their own essential technologies under their terms."
+      ]
+    },
+    {
+      "title": "Feedback, usage counts, and owner administration",
+      "paragraphs": [
+        "When configured, the application can send page-view counts, AI-request counts, and resume-download-link-click counts to an aggregate-only endpoint for SQL persistence. It sends no visitor identifier or URL query string for these counts. Resume metrics mean link clicks, not confirmed downloads.",
+        "When configured, the Guide and Fit feedback controls submit only a thumbs-up/down vote and a signed, random, module-bound response identifier. The identifier expires after 30 minutes and prevents reuse; a stored vote is linked to its specific response, so it is pseudonymous rather than anonymous. No prompt, Fit job description/upload, generated answer, or other visitor-written text is sent to the feedback or event endpoints or stored in vote, aggregate, or behavior-change records. The site does not assign visitor identifiers or link activity across visits.",
+        "The SQL schema configures retention periods of 90 days for response-linked votes and experiment linkage, 12 months for aggregate counts and behavior-change audit records, and 30 days for owner security records. One-time codes expire after five minutes; owner sessions expire after 15 minutes idle or eight hours absolute. The repository configures a daily Netlify cleanup run, which deletes at most 100 parent rows per table per run and may leave a backlog. Cleanup deadlines are not guaranteed and may be delayed by backlog or missed runs. These are operational settings, not verified legal minima.",
+        "The owner-only dashboard is designed for one configured owner and has no public registration. Its implemented sign-in flow requires an environment-configured username, a salted password hash, and a short-lived email one-time code delivered through Brevo; five invalid password attempts trigger a 15-minute account lockout. The owner must explicitly approve a Guide adaptation candidate; the dashboard warns that public votes may be manipulated and provides audit history, revert, and disable controls. The dashboard is not operational until owner and provider configuration, the installed schema, a least-privilege runtime SQL identity, and a verified connection are in place. If enabled, Brevo processes the destination email address and message for delivery under its own service terms. The dashboard displays aggregate activity, not individual visitor activity, and does not store prompts, answers, or other visitor-written text."
       ]
     },
     {
       "title": "Service providers and external links",
       "paragraphs": [
-        "Netlify provides hosting, contact-form handling, and serverless processing for The Guide and Fit. OpenAI processes information sent to the AI models as described above. Information may be processed in countries other than your own under the providers' applicable terms and safeguards.",
+        "Netlify provides hosting, contact-form handling, scheduled-function capability, and serverless processing for The Guide and Fit. OpenAI processes information sent to its API only when the required operator attestations are enabled. Before activation, the account owner must manage and verify the approved $50/month provider-side limit shared by Guide and Fit; the attestations do not verify provider settings. The limit may be overshot; the application does not maintain a billing ledger or guarantee an exact spend cap. When configured, the owner dashboard uses Brevo to deliver sign-in codes. Each provider controls aspects of its own operational, security, and legally required processing; this site cannot promise provider-side deletion or a particular provider retention period. Information may be processed in countries other than your own under the providers' applicable terms and safeguards.",
         "Submitted information is used to provide the feature you request, respond to inquiries, and protect the site. Information may also be disclosed when required by applicable law or necessary to address abuse or protect legal rights.",
         "The site links to external services and professional profiles. When you follow an external link, that provider's privacy policy and practices apply."
       ]
@@ -50,10 +60,10 @@
     {
       "title": "Retention, security, and your choices",
       "paragraphs": [
-        "The portfolio application does not maintain user accounts or a database of Guide questions, Fit submissions, or uploaded Fit documents. This does not mean that infrastructure logs or OpenAI processing records are never retained. Provider retention is governed by their applicable settings, terms, operational needs, and legal obligations.",
+        "The portfolio application does not maintain visitor accounts or persist Guide questions, Fit submissions/uploads, or generated answers in its application records. When feedback is stored, votes are pseudonymously linked to a specific Guide or Fit response using a short-lived signed response identifier; they are not anonymous. Usage counts are aggregate-only and contain no visitor identifier or URL query string. Infrastructure logs and OpenAI processing records may still be retained. Provider retention is governed by their applicable settings, terms, operational needs, and legal obligations.",
         "Contact-form submissions and related correspondence may remain with Netlify and the site owner as needed to respond, maintain relevant correspondence, address abuse, and meet legal obligations. This site does not promise a fixed deletion period across those systems.",
         "You may browse the public pages without using these forms. To ask about your submitted information or request access, correction, or deletion where applicable, contact Nicolas through the Contact page and identify the submission without resending sensitive data. Requests are subject to applicable law, identity verification where needed, and provider-controlled records.",
-        "Reasonable technical safeguards are used, but no internet transmission or storage system can be guaranteed completely secure."
+        "Reasonable technical safeguards are used, but no internet transmission or storage system can be guaranteed completely secure. Privacy obligations depend on the countries and regions involved and have not been assessed here; no statement of legal compliance is made."
       ]
     },
     {

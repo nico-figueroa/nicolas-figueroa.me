@@ -8,6 +8,8 @@ import {
   requestIdentifier,
 } from "../src/server/http.mjs"; // Utility functions for HTTP request handling, rate limiting, and JSON responses
 import { FitInputError, readFitInput } from "../src/server/fit-input.mjs"; // Functions for reading and validating job description input
+import { newInteractionId } from "../src/server/interactions.mjs";
+import { recordAggregateEvent } from "../src/server/interactions-store.mjs";
 
 // Handles the incoming request, validates it, enforces rate limits, reads the job description input, and performs fit analysis.
 export function handleFitAnalysis(request, context = {}, options = {}) {
@@ -15,7 +17,7 @@ export function handleFitAnalysis(request, context = {}, options = {}) {
     return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
   }
 
-  const limit = consumeRateLimit(requestIdentifier(request, context));
+  const limit = consumeRateLimit(requestIdentifier(request, context), Date.now(), "fit");
   if (!limit.allowed) {
     return jsonResponse(
       { error: "Too many requests. Please try again shortly." },
@@ -25,7 +27,18 @@ export function handleFitAnalysis(request, context = {}, options = {}) {
   }
 
   return readFitInput(request)
-    .then(async (jobDescription) => jsonResponse(await analyzeFitWithAI(jobDescription, options)))
+    .then(async (jobDescription) => {
+      await recordAggregateEvent({
+        metric: "ai_request",
+        module: "fit",
+        pageKey: "check-fit",
+      }).catch(() => {});
+      const interactionId = newInteractionId("fit");
+      return jsonResponse({
+        ...await analyzeFitWithAI(jobDescription, options),
+        ...(interactionId ? { interactionId } : {}),
+      });
+    })
     .catch((error) => {
       if (error instanceof FitInputError) return jsonResponse({ error: error.message }, error.status);
       if (error instanceof FitAnalysisError) {
