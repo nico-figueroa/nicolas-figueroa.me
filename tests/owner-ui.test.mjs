@@ -48,7 +48,7 @@ async function ownerHarness() {
   assert.match(source, /<button[^>]*type="button" data-owner-restart>Start a fresh sign-in<\/button>/);
   assert.match(source, /data-owner-status aria-live="polite"/);
   assert.ok(source.indexOf("data-owner-logout") < source.indexOf("data-owner-dashboard"));
-  const script = source.match(/<script>\s*([\s\S]*?)<\/script>/)[1]
+  const script = (await readFile(new URL("../src/scripts/owner-dashboard.mjs", import.meta.url), "utf8"))
     .replace(/import \{ evaluateAdaptationPromotion \} from "[^"]+";/, "");
   const elements = new Map();
   for (const name of ["login", "verify", "dashboard", "status", "aggregates", "feedback", "changes", "logout", "resend", "restart", "adaptation-status", "export"]) {

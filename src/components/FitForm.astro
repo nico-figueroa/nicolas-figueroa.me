@@ -195,7 +195,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
   mode?.addEventListener("change", updateInputMode);
   updateInputMode();
 
-  function fillList(selector, values, formatValue = (value) => value) {
+  function fillList<T>(selector: string, values: T[], formatValue: (value: T) => string = (value) => String(value)) {
     const list = results?.querySelector(selector);
     if (!list) return;
     list.replaceChildren();
@@ -219,7 +219,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     ) return;
     if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
     if (spinner instanceof HTMLElement) spinner.hidden = false;
-    const stopProgress = startFitProgress((message) => { status.textContent = message; }, mode.value === "url"
+    const stopProgress = startFitProgress((message: string) => { status.textContent = message; }, mode.value === "url"
       ? "Retrieving the public job-description page…"
       : mode.value === "file"
         ? "Reading the job-description file…"
@@ -269,7 +269,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
       const growthLabel = results.querySelector("[data-fit-growth-label]");
       const growthBasis = results.querySelector("[data-fit-growth-basis]");
       const growthLevels = results.querySelector("[data-fit-growth-levels]");
-      if (!score || !explanation || !source || !(growthLabel instanceof HTMLElement)
+      if (!score || !explanation || !(source instanceof HTMLAnchorElement) || !(growthLabel instanceof HTMLElement)
         || !(growthBasis instanceof HTMLElement)
         || !(growthLevels instanceof HTMLElement)) {
         throw new Error("The Fit results area is unavailable.");
@@ -344,25 +344,25 @@ import ResponseFeedback from "./ResponseFeedback.astro";
       source.textContent = "Source profile";
       fillList("[data-fit-skills]", payload.relevantSkills);
       fillList("[data-fit-excluded]", payload.excludedContent || [],
-        (item) => `${item.category}: ${item.sourceText} — ${item.reason}`);
+        (item: { category: string, sourceText: string, reason: string }) => `${item.category}: ${item.sourceText} — ${item.reason}`);
       fillList(
         "[data-fit-transferable]",
         payload.transferableCapabilities,
-        (item) => `${item.label} — ${item.result}: ${item.evidence}`,
+        (item: { label: string, result: string, evidence: string }) => `${item.label} — ${item.result}: ${item.evidence}`,
       );
       fillList(
         "[data-fit-supported]",
         payload.supportedRequirements,
-        (item) => `${item.label} — ${item.matchType}: ${item.evidence}`,
+        (item: { label: string, matchType: string, evidence: string }) => `${item.label} — ${item.matchType}: ${item.evidence}`,
       );
       fillList(
         "[data-fit-partial]",
         payload.partiallySupportedRequirements || [],
-        (item) => `${item.label} — ${item.evidence}`,
+        (item: { label: string, evidence: string }) => `${item.label} — ${item.evidence}`,
       );
       fillList("[data-fit-experience]", payload.relevantExperience);
       fillList("[data-fit-gaps]", payload.potentialGaps);
-      fillList("[data-fit-domain-gaps]", payload.domainGaps, (item) => `${item.label} — ${item.evidence}`);
+      fillList("[data-fit-domain-gaps]", payload.domainGaps, (item: { label: string, evidence: string }) => `${item.label} — ${item.evidence}`);
       const projects = results.querySelector("[data-fit-projects]");
       if (!(projects instanceof HTMLUListElement)) {
         throw new Error("The Fit projects area is unavailable.");

@@ -363,8 +363,8 @@ test("AI-generated Guide answers carry a cited-source accuracy disclaimer", () =
 });
 
 test("owner quality label does not claim independent provenance", async () => {
-  const ownerPage = await readFile(new URL("../src/pages/owner.astro", import.meta.url), "utf8");
-  assert.match(ownerPage, /corpus self-consistency \(not independent provenance\)/);
+  const ownerScript = await readFile(new URL("../src/scripts/owner-dashboard.mjs", import.meta.url), "utf8");
+  assert.match(ownerScript, /corpus self-consistency \(not independent provenance\)/);
 });
 
 test("Guide unavailable status directs visitors to resources and retry", () => {
