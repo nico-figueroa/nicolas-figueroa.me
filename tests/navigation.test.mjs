@@ -106,10 +106,10 @@ test("Guide and Fit scroll to completed answers with reduced-motion support", as
   const fitForm = await readFile(new URL("../src/components/FitForm.astro", import.meta.url), "utf8");
   for (const component of [guideForm, fitForm]) {
     assert.match(component, /class="report-grid [^"]*scroll-mt-6"/);
-    assert.match(component, /results\.hidden = false;[\s\S]*results\.scrollIntoView\(\{/);
+    assert.match(component, /results\.hidden = false;[\s\S]*results\?\.scrollIntoView\(\{/);
     assert.match(component, /behavior: window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches \? "instant" : "smooth"/);
     assert.match(component, /block: "start"/);
-    assert.ok(component.indexOf("results.scrollIntoView") < component.indexOf("} catch (error)"));
+    assert.ok(component.indexOf("results?.scrollIntoView") < component.indexOf("} catch (error)"));
   }
 });
 
@@ -284,12 +284,15 @@ test("privacy describes AI, feedback, retention, and provider limits accurately"
   assert.match(feedback, /response identifier/i);
   assert.match(feedback, /no prompt/i);
   assert.match(feedback, /generated answer/i);
-  assert.match(fit, /does not persist/i);
+  assert.match(fit, /does not keep[^.]*long-term records/i);
+  assert.match(fit, /temporary database job record[^.]*deleted[^.]*15 minutes/i);
   assert.match(fit, /prompt/i);
   assert.match(fit, /job description/i);
   assert.match(fit, /uploaded document/i);
   assert.match(fit, /generated answer/i);
-  assert.match(retention, /does not maintain[^.]*persist/i);
+  assert.match(retention, /does not maintain[^.]*long-term application records/i);
+  assert.match(retention, /temporary job record only until the report is delivered/i);
+  assert.match(sectionText("Technical information and cookies"), /session storage[^.]*cleared when the browser session ends/i);
   assert.match(retention, /Guide questions/i);
   assert.match(retention, /Fit submissions/i);
   assert.match(retention, /generated answers/i);

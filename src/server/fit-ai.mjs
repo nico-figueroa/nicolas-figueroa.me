@@ -75,10 +75,21 @@ function object(properties) {
 // JSON schema for a string type.
 const text = { type: "string" };
 
+// Fewer, larger passages keep the classification output (and latency) bounded
+// so both provider stages fit inside Netlify's 60-second function limit.
+const MAX_PASSAGES = 16;
+// Requirements per assessment request; batches run in parallel.
+const ASSESSMENT_BATCH_SIZE = 10;
+// Leaves headroom for input parsing and the response under Netlify's 60s limit.
+const FIT_TIME_BUDGET_MS = 55_000;
+// Background functions may run for 15 minutes; four minutes bounds provider
+// latency spikes while staying well inside the client's polling window.
+export const FIT_BACKGROUND_TIME_BUDGET_MS = 240_000;
+
 // Splits a job description into passages, each containing a group of lines.
 export function jobPassages(description) {
   const lines = description.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const groupSize = Math.max(1, Math.ceil(lines.length / 80));
+  const groupSize = Math.max(1, Math.ceil(lines.length / MAX_PASSAGES));
   const passages = [];
   for (let index = 0; index < lines.length; index += groupSize) {
     passages.push({ id: `passage-${passages.length + 1}`, text: lines.slice(index, index + groupSize).join("\n") });
@@ -181,6 +192,9 @@ const assessmentInstructions = [
   "confidence is between 0 and 1 and expresses assessment certainty, not hiring probability.",
   "Write a concise evidence-based overall summary of strengths, limitations and uncertainties. Do not invent percentages, counts, rankings or learning timelines; code calculates those separately.",
 ].join(" ");
+
+// Appended when requirements are split across parallel requests; summaries are joined in order.
+const batchInstruction = "The supplied requirements are one batch of the role's requirements. Limit the summary to at most two sentences covering only this batch.";
 
 // Validates and normalizes string input, ensuring it is non-empty and within the specified maximum length.
 function string(value, maximum = 3000) {
@@ -285,6 +299,7 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
       body: JSON.stringify({
         model, instructions, input: JSON.stringify(input), store: false,
         text: { format: { type: "json_schema", name: `fit_${stage}`, strict: true, schema } },
+        reasoning: { effort: "low" },
         max_output_tokens: 8000,
       }),
       signal,
@@ -316,12 +331,39 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
   }
 }
 
+// Assesses requirements in balanced parallel batches and merges them into one
+// payload. If any batch fails, the remaining batches are cancelled.
+async function assessInBatches(requirements, options) {
+  const batchCount = Math.ceil(requirements.length / ASSESSMENT_BATCH_SIZE);
+  const size = Math.ceil(requirements.length / batchCount);
+  const batches = Array.from({ length: batchCount }, (_value, index) =>
+    requirements.slice(index * size, (index + 1) * size));
+  const instructions = batchCount === 1 ? assessmentInstructions : `${assessmentInstructions} ${batchInstruction}`;
+  const cancel = new AbortController();
+  const batchOptions = { ...options, signal: AbortSignal.any([options.signal, cancel.signal]) };
+  try {
+    const payloads = await Promise.all(batches.map((batch) => requestStructured("assessment",
+      assessmentSchema(batch), instructions, { requirements: batch, sources: fitSources }, batchOptions)));
+    return {
+      summary: payloads.map((payload) => typeof payload?.summary === "string" ? payload.summary.trim() : "")
+        .filter(Boolean).join(" "),
+      assessments: Object.assign({}, ...payloads.map((payload) =>
+        payload?.assessments && typeof payload.assessments === "object" && !Array.isArray(payload.assessments)
+          ? payload.assessments : {})),
+    };
+  } catch (error) {
+    cancel.abort();
+    throw error;
+  }
+}
+
 // Analyzes the fit of a job description using the AI service, performing classification, assessment, and report building while handling configuration and errors.
 export async function analyzeFitWithAI(jobDescription, {
   apiKey = process.env.OPENAI_API_KEY?.trim() || "",
   model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna",
   fetchImpl = fetch,
   isOpenAIEnabled = openAIEnabled,
+  timeoutMs = FIT_TIME_BUDGET_MS,
 } = {}) {
   if (!isOpenAIEnabled() || providerCreditStopTripped()) {
     throw new FitAnalysisError(
@@ -335,7 +377,7 @@ export async function analyzeFitWithAI(jobDescription, {
   if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey) || !/^[a-z0-9._-]{1,80}$/i.test(model)) {
     throw new FitAnalysisError("configuration", "AI fit analysis is not configured. Please contact the site owner.", 503);
   }
-  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(50_000) };
+  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(timeoutMs) };
   const passages = jobPassages(jobDescription);
   const classified = validateClassification(await requestStructured("classification", classificationSchema(passages),
     classificationInstructions, { jobDescription, passages }, options), jobDescription);
@@ -344,8 +386,7 @@ export async function analyzeFitWithAI(jobDescription, {
     throw new FitAnalysisError("no_requirements",
       "No assessable role requirements were found. Submit a job description with responsibilities or qualifications.", 422);
   }
-  const result = validateModelAssessment(await requestStructured("assessment", assessmentSchema(requirements),
-    assessmentInstructions, { requirements, sources: fitSources }, options), requirements);
+  const result = validateModelAssessment(await assessInBatches(requirements, options), requirements);
   const citedSources = [...new Map(result.requirements.flatMap((item) => item.sources).map((source) => [source.id, source])).values()];
   const projects = citedSources.filter((source) => /project/i.test(source.kind));
   return buildFitReport(result.requirements, {

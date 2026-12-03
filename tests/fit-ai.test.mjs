@@ -303,8 +303,40 @@ test("classification merges repeated requirements before assessment and retains 
   assert.match(classified[0].sourceText, /Python preferred\.\nPython required\./);
   const lines = Array.from({ length: 161 }, (_value, index) => `Line ${index + 1}`);
   const passages = jobPassages(lines.join("\n"));
-  assert.ok(passages.length <= 80);
+  assert.ok(passages.length <= 16);
   assert.equal(passages.map((passage) => passage.text).join("\n"), lines.join("\n"));
+});
+
+test("large job descriptions are assessed in parallel batches within one shared budget", async () => {
+  const description = Array.from({ length: 45 }, (_value, index) => `Skill ${index + 1} required.`).join("\n");
+  const passages = jobPassages(description);
+  assert.equal(passages.length, 15);
+  const classified = { passages: Object.fromEntries(passages.map((passage) => [passage.id,
+    passage.text.split("\n").map((line) => item(line, line))])) };
+  const calls = [];
+  let inFlight = 0;
+  let peak = 0;
+  const result = await analyzeFitWithAI(description, { apiKey: "test-only", model: "gpt-6-luna",
+    isOpenAIEnabled: () => true,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      if (calls.length === 1) return modelResponse(classified);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      const { requirements } = JSON.parse(body.input);
+      return modelResponse({ summary: `Batch of ${requirements.length}.`, assessments: Object.fromEntries(
+        requirements.map((entry) => [entry.id, { matchType: "none", confidence: 0.5, rationale: "Not documented.", citations: [] }])) });
+    } });
+  assert.equal(result.requirements.length, 45);
+  const batches = calls.slice(1).map((body) => JSON.parse(body.input).requirements.length);
+  assert.deepEqual(batches, [9, 9, 9, 9, 9]);
+  assert.equal(peak, 5);
+  assert.ok(calls.every((body) => body.reasoning?.effort === "low"));
+  assert.match(calls[1].instructions, /one batch/);
+  assert.equal(result.summary, Array(5).fill("Batch of 9.").join(" "));
 });
 
 test("all categories enforce scoring eligibility independent of job wording", () => {
@@ -423,11 +455,13 @@ test("the complete pasted TCS description produces a report with all criteria as
   const result = await response.json();
   assert.equal(response.status, 200, JSON.stringify(result));
   assert.match(result.interactionId, /^[A-Za-z0-9_-]{1,212}\.[A-Za-z0-9_-]{43}$/);
-  assert.ok(result.requirements.length >= 10);
+  // The mock classifies each passage as one item; lines are grouped into at most 16 passages.
+  assert.ok(JSON.parse(calls[0].input).passages.length <= 16);
+  assert.ok(result.requirements.length >= 5);
   assert.ok(result.excludedContent.length >= 8);
   assert.ok(!result.requirements.some((entry) => /salary|parental|reimbursement|insurance/i.test(entry.sourceText)));
   assert.equal(new Set(result.requirements.map((entry) => entry.id)).size, result.requirements.length);
-  const requiredIds = calls[1].text.format.schema.properties.assessments.required;
+  const requiredIds = calls.slice(1).flatMap((call) => call.text.format.schema.properties.assessments.required);
   assert.deepEqual(requiredIds, result.requirements.map((entry) => entry.id));
 });
 

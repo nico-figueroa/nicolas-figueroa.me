@@ -248,3 +248,35 @@ legal retention minimum is guaranteed. Although the complete schema is
 applied, the schedule is not verified deployed; do not rely on cleanup until
 the least-privilege runtime identity, deployment, and schedule have been
 independently validated.
+
+## ADR-011 — Run Fit as a temporary background job; keep result history in the browser session
+
+### Status
+
+Implemented in repository; deployed behavior pending verification on a Deploy
+Preview.
+
+### Decision
+
+Fit's two model stages can exceed Netlify's 60-second synchronous limit for
+long job descriptions. `POST check-nicos-fit` stores the extracted text in a
+`fit_job` row and returns `202 {jobId}`. The browser then calls the
+`fit-assessment-background` Function and polls `GET check-nicos-fit?job=`.
+The worker clears the stored text when it claims the job. The poll deletes the
+row when it returns the report or error. Queued jobs that never start within
+90 seconds, and running jobs older than 330 seconds, are reported as stalled
+and deleted. Rows older than 15 minutes are purged when new jobs are created
+and by the daily retention Function. When the database is not configured,
+Fit falls back to the synchronous path.
+
+Guide and Fit results are kept in a per-tab `sessionStorage` list (at most
+10 entries per module) so visitors can reopen them until the browser session
+ends. No cookie, identifier, or server record is used for this list.
+
+### Rationale and limits
+
+The browser triggers the worker because team-login protection on Deploy
+Previews rejects server-to-server calls. Background Functions retry on error,
+so the worker never throws and the queued-to-running claim makes retries
+no-ops. Votes cast on reopened results are still bound by the signed
+response identifier's expiry.

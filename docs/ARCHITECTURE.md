@@ -22,8 +22,14 @@ served by Netlify Functions from `functions/`.
 - `functions/ai-guide.mjs`: validates and rate-limits Guide requests, embeds the
   question, retrieves exact Postgres corpus evidence, and optionally asks
   OpenAI to synthesize a cited answer.
-- `functions/check-nicos-fit.mjs`: validates Fit inputs and runs the gated
-  two-stage OpenAI analysis.
+- `functions/check-nicos-fit.mjs`: validates Fit inputs, queues a temporary
+  `fit_job` row and returns `202 {jobId}`, and answers `GET ?job=` polls
+  (deleting the row when the report is delivered). Without database
+  configuration it runs the gated two-stage OpenAI analysis synchronously.
+- `functions/fit-assessment-background.mjs`: Netlify background Function
+  (15-minute limit) that claims a queued job, clears its text, runs the
+  analysis, and stores the report or error. The browser triggers it because
+  Deploy Previews are protected by team login.
 - `functions/interaction-event.mjs`: persists allowlisted aggregate events.
 - `functions/interaction-feedback.mjs`: persists one signed, response-linked
   vote per module/response.
@@ -45,6 +51,7 @@ Netlify automatically applies migrations from:
 netlify/database/migrations/
   20261203010000_create_portfolio_storage.sql
   20261203011000_seed_guide_vectors.sql
+  20261203020000_create_fit_jobs.sql
 ```
 
 The schema stores:
@@ -53,10 +60,15 @@ The schema stores:
 - response-linked feedback votes;
 - Guide corpus rows and 1,536-dimensional JSON embeddings;
 - Guide experiment counters and policy state;
-- owner-visible behavior-change audit records.
+- owner-visible behavior-change audit records;
+- temporary Fit jobs (`fit_job`) that exist only until the report is
+  delivered or 15 minutes pass.
 
-It does not store Guide questions, Fit submissions, generated answers, visitor
-identifiers, owner passwords, MFA challenges, or Identity sessions.
+Apart from those temporary Fit jobs, it does not store Guide questions, Fit
+submissions, generated answers, visitor identifiers, owner passwords, MFA
+challenges, or Identity sessions. Guide and Fit result lists for revisiting
+answers are kept in the visitor's browser `sessionStorage`
+(`src/scripts/session-history.mjs`) and are never sent to the server.
 
 ## Guide retrieval
 

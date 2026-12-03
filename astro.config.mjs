@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import { handleGuide } from "./functions/ai-guide.mjs";
 import { handleFitAnalysis } from "./functions/check-nicos-fit.mjs";
+import fitAssessmentBackgroundHandler from "./functions/fit-assessment-background.mjs";
 import interactionFeedbackHandler from "./functions/interaction-feedback.mjs";
 import { handleInteractionEvent } from "./functions/interaction-event.mjs";
 import ownerDashboardHandler from "./functions/owner-dashboard.mjs";
@@ -16,6 +17,7 @@ function localNetlifyFunctions() {
   const handlers = new Map([
     ["/.netlify/functions/ai-guide", handleGuide],
     ["/.netlify/functions/check-nicos-fit", handleFitAnalysis],
+    ["/.netlify/functions/fit-assessment-background", fitAssessmentBackgroundHandler],
     ["/.netlify/functions/interaction-feedback", interactionFeedbackHandler],
     ["/.netlify/functions/interaction-event", handleInteractionEvent],
     ["/.netlify/functions/owner-dashboard", ownerDashboardHandler],

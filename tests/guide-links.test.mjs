@@ -24,6 +24,9 @@ test("Guide renders answer and evidence with text nodes and distinguishes resour
   assert.match(source, /safeGuideSourceUrl\(source\.url\)/);
   assert.match(source, /"Portfolio resources" : "References"/);
   assert.match(source, /Searching portfolio sources…/);
+  assert.match(source, /data-guide-spinner hidden aria-hidden="true"/);
+  assert.match(source, /startFitProgress\([\s\S]*GUIDE_PROGRESS_MESSAGES\)/);
+  assert.match(source, /finally \{\s*stopProgress\(\);\s*if \(spinner instanceof HTMLElement\) spinner\.hidden = true;/);
   assert.doesNotMatch(source, /verified portfolio/i);
   assert.match(source, /AI-generated response: details may be inaccurate or incomplete/);
   assert.match(source, /Evidence-only response: use the cited source links/);
