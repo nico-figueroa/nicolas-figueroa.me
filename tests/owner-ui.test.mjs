@@ -39,13 +39,17 @@ test("Identity recovery and invite hashes route from the landing page to owner s
   assert.match(callback, /recovery_token/);
   assert.match(callback, /invite_token/);
   assert.match(callback, /`\/owner\/\$\{window\.location\.hash\}`/);
+});
 
-  const event = await readFile(
-    new URL("../functions/identity.mjs", import.meta.url),
-    "utf8",
-  );
-  assert.match(event, /userSignup/);
-  assert.doesNotMatch(event, /userLogin/);
-  assert.match(event, /OWNER_IDENTITY_EMAIL/);
-  assert.match(event, /roles\.push\("owner"\)/);
+test("no blocking Identity event function can fail invite or recovery verification", async () => {
+  // Netlify calls Identity event hooks on the deploy's own URL; protected
+  // previews answer 401 and Identity then rejects /verify with a 500.
+  for (const name of ["identity", "identity-signup", "identity-validate", "identity-login"]) {
+    for (const extension of [".mjs", ".mts", ".js", ".ts"]) {
+      await assert.rejects(
+        readFile(new URL(`../functions/${name}${extension}`, import.meta.url)),
+        { code: "ENOENT" },
+      );
+    }
+  }
 });

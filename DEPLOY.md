@@ -40,15 +40,22 @@ Configure Identity entirely in **Project configuration → Identity**:
 2. Set the required `OWNER_IDENTITY_EMAIL` environment variable to the exact
    owner email used in Identity.
 3. Invite that email address.
-4. Ensure confirmation/invite links point to the production site.
+4. Ensure confirmation/invite links point to the production site. Links
+   requested from a Deploy Preview return to that preview; the shared
+   `identity-callback.js` forwards any Identity token hash to `/owner/` on
+   whichever origin receives it.
 5. If Identity reports `Email not confirmed`, confirm the account through its
    confirmation email or the Identity dashboard before sign-in.
 
-The Identity event Function grants the `owner` role only to the configured
-owner email at signup. Existing owner accounts can use the configured email
-fallback even if they do not have an owner role claim. Role changes otherwise
-take effect on the next login or token refresh. The code never stores owner
-passwords, MFA state, or session tokens in application Postgres.
+Owner authorization is enforced server-side: a signed-in Identity account is
+an owner when its email matches `OWNER_IDENTITY_EMAIL`, or when it carries the
+`owner` role (optionally assigned in the Identity dashboard; role changes take
+effect on the next login or token refresh). Do not add an Identity event
+Function (`identity.mjs`, `identity-signup`, etc.): Netlify calls it on the
+deploy's own URL, protected Deploy Previews answer 401, and Identity then
+fails invite/recovery verification with `Database error updating user`. The
+code never stores owner passwords, MFA state, or session tokens in application
+Postgres.
 
 ## Environment variables
 
@@ -61,7 +68,7 @@ Set these only where needed:
 | `OPENAI_CALLS_ENABLED` | Functions | Set to `true` only after enabling provider calls. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED` | Functions | Set to `true` only after separately verifying the account-side limit. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED` | Functions | Set to `true` after reviewing retrieval quality for the deployed corpus. |
-| `OWNER_IDENTITY_EMAIL` | Functions | Required exact owner email; scopes role assignment and the existing-account recovery fallback. |
+| `OWNER_IDENTITY_EMAIL` | Functions | Required exact owner email; the server authorizes the signed-in Identity account with this email. |
 | `OPENAI_MODEL` | Functions | Optional Fit model override. Defaults to `gpt-6-luna`, OpenAI's recommended replacement for the deprecated GPT-4.1 mini. |
 
 Do not set the former Azure, Brevo, owner password, or owner session variables.

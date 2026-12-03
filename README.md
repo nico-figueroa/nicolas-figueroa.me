@@ -70,7 +70,7 @@ Never put secrets in a `PUBLIC_` variable, commit them, or send them in chat.
 | `OPENAI_CALLS_ENABLED=true` | For OpenAI calls | First required operator opt-in. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED=true` | For OpenAI calls | Attestation that the provider-side limit was separately configured and verified. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED=true` | For Guide adaptation | Attestation that retrieval quality was reviewed. |
-| `OWNER_IDENTITY_EMAIL` | Yes for owner access | Exact owner Identity email. Signup receives the `owner` role only when this email matches; a matching signed-in account is also authorized if its token lacks that role claim. |
+| `OWNER_IDENTITY_EMAIL` | Yes for owner access | Exact owner Identity email. A signed-in account with this email is authorized as owner server-side; accounts with the `owner` role are also authorized. |
 
 `OPENAI_MODEL` is optional and defaults to `gpt-6-luna`, OpenAI's recommended
 replacement for the deprecated GPT-4.1 mini and its efficient model for focused
@@ -89,12 +89,14 @@ reviewed corpus.
 5. If sign-in reports `Email not confirmed`, confirm the account through its
    Identity confirmation email or dashboard before signing in.
 
-The `identity` event Function grants the `owner` role only to the configured
-owner email at signup. Existing owner accounts can use the configured email
-fallback even if they do not have an owner role claim. Role changes otherwise
-take effect on the next login or token refresh. Identity email templates, SMTP,
-and external providers are configured in Netlify's dashboard, not through
-repository environment variables.
+Owner authorization is checked server-side by email match with
+`OWNER_IDENTITY_EMAIL` or by the `owner` role (optionally assigned in the
+Identity dashboard; role changes take effect on the next login or token
+refresh). There is intentionally no Identity event Function: Netlify invokes
+such hooks on the deploy's own URL, protected Deploy Previews reject them with
+401, and invite/recovery verification then fails with `Database error updating
+user`. Identity email templates, SMTP, and external providers are configured in
+Netlify's dashboard, not through repository environment variables.
 
 ## Database migrations and corpus
 
