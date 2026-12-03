@@ -37,13 +37,18 @@ before a deploy publishes. Once applied, never edit or rename them.
 Configure Identity entirely in **Project configuration → Identity**:
 
 1. Keep registration set to **Invite only**.
-2. Invite the owner's email address.
-3. Ensure confirmation/invite links point to the production site.
-4. Configure any desired email provider/template settings.
+2. Set the required `OWNER_IDENTITY_EMAIL` environment variable to the exact
+   owner email used in Identity.
+3. Invite that email address.
+4. Ensure confirmation/invite links point to the production site.
+5. If Identity reports `Email not confirmed`, confirm the account through its
+   confirmation email or the Identity dashboard before sign-in.
 
-The Identity event Function grants the `owner` role at signup and login, so an
-existing account receives it on its next login/token refresh. The code never
-stores owner passwords, MFA state, or session tokens in application Postgres.
+The Identity event Function grants the `owner` role only to the configured
+owner email at signup. Existing owner accounts can use the configured email
+fallback even if they do not have an owner role claim. Role changes otherwise
+take effect on the next login or token refresh. The code never stores owner
+passwords, MFA state, or session tokens in application Postgres.
 
 ## Environment variables
 
@@ -56,7 +61,8 @@ Set these only where needed:
 | `OPENAI_CALLS_ENABLED` | Functions | Set to `true` only after enabling provider calls. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED` | Functions | Set to `true` only after separately verifying the account-side limit. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED` | Functions | Set to `true` after reviewing retrieval quality for the deployed corpus. |
-| `OWNER_IDENTITY_EMAIL` | Functions | Optional exact owner email fallback for recovering an existing Identity account before its role-bearing token refreshes. |
+| `OWNER_IDENTITY_EMAIL` | Functions | Required exact owner email; scopes role assignment and the existing-account recovery fallback. |
+| `OPENAI_MODEL` | Functions | Optional Fit model override. Defaults to `gpt-6-luna`, OpenAI's recommended replacement for the deprecated GPT-4.1 mini. |
 
 Do not set the former Azure, Brevo, owner password, or owner session variables.
 Rotate or revoke any obsolete credentials that were previously stored locally

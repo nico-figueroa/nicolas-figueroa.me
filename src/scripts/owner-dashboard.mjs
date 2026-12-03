@@ -76,6 +76,14 @@ function setStatus(message) {
   }
 }
 
+function identityErrorMessage(error, fallback) {
+  if (error instanceof Error && /invalid_grant/i.test(error.message)
+    && /email not confirmed/i.test(error.message)) {
+    return "This Netlify Identity email is not confirmed. Confirm it from the Identity email or dashboard, then retry sign-in or request a password reset. For first-time setup, use a fresh invitation link.";
+  }
+  return error instanceof Error ? error.message : fallback;
+}
+
 /** @param {boolean} busy */
 function setAuthBusy(busy) {
   authBusy = busy;
@@ -365,7 +373,7 @@ login?.addEventListener("submit", async (event) => {
     if (!await loadDashboard(epoch)) throw new Error("Sign-in did not authorize the owner dashboard.");
     setStatus("Signed in.");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Sign-in failed.");
+    setStatus(identityErrorMessage(error, "Sign-in failed."));
   } finally {
     setAuthBusy(false);
   }
@@ -385,7 +393,7 @@ document.querySelector("[data-owner-recover]")?.addEventListener("click", async 
     await requestPasswordRecovery(email);
     setStatus("If that Identity account exists, Netlify sent a password reset email.");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "The password reset email could not be sent.");
+    setStatus(identityErrorMessage(error, "The password reset email could not be sent."));
   } finally {
     setAuthBusy(false);
   }
@@ -404,7 +412,7 @@ invite?.addEventListener("submit", async (event) => {
     if (!await loadDashboard(epoch)) throw new Error("The account is not authorized as an owner yet.");
     setStatus("Account created and signed in.");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "The invitation could not be accepted.");
+    setStatus(identityErrorMessage(error, "The invitation could not be accepted."));
   } finally {
     setAuthBusy(false);
   }
@@ -424,7 +432,7 @@ recovery?.addEventListener("submit", async (event) => {
     }
     setStatus("Password updated. Signed in.");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "The password could not be updated.");
+    setStatus(identityErrorMessage(error, "The password could not be updated."));
   } finally {
     setAuthBusy(false);
   }
@@ -589,7 +597,7 @@ async function initializeIdentity() {
     if (initialEpoch !== authEpoch) return;
     hideDashboard();
     if (login instanceof HTMLFormElement) login.hidden = false;
-    setStatus(error instanceof Error ? error.message : "Dashboard is unavailable.");
+    setStatus(identityErrorMessage(error, "Dashboard is unavailable."));
   }
 }
 

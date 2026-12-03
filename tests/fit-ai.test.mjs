@@ -157,6 +157,26 @@ test("LLM Fit scores only classified criteria and derives every report surface f
   assert.ok(summary.paragraph.endsWith(result.summary));
 });
 
+test("Fit defaults to GPT-4.1 mini's recommended replacement and honors a model override", async () => {
+  const previous = process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_MODEL;
+  try {
+    const options = mockedOptions();
+    delete options.model;
+    await analyzeFitWithAI(job, options);
+    assert.equal(options.calls[0].body.model, "gpt-6-luna");
+
+    process.env.OPENAI_MODEL = "gpt-6.2-sol";
+    const overridden = mockedOptions();
+    delete overridden.model;
+    await analyzeFitWithAI(job, overridden);
+    assert.equal(overridden.calls[0].body.model, "gpt-6.2-sol");
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL = previous;
+  }
+});
+
 test("Fit fails closed without operator opt-in and makes no provider request", async () => {
   delete process.env.OPENAI_FREE_CREDITS_ONLY;
   let calls = 0;

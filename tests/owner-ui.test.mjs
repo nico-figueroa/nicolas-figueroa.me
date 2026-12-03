@@ -19,6 +19,8 @@ test("owner UI uses Netlify Identity for password sign-in and invitation accepta
   assert.match(script, /requestPasswordRecovery/);
   assert.match(script, /updateUser/);
   assert.match(script, /identityLogout/);
+  assert.match(script, /email is not confirmed/i);
+  assert.match(script, /fresh invitation link/i);
   assert.doesNotMatch(script, /owner-auth|OWNER_AUTH_SECRET|Brevo|challengeId/);
 });
 
@@ -44,5 +46,6 @@ test("Identity recovery and invite hashes route from the landing page to owner s
   );
   assert.match(event, /userSignup/);
   assert.doesNotMatch(event, /userLogin/);
-  assert.match(event, /roles: \["owner"\]/);
+  assert.match(event, /OWNER_IDENTITY_EMAIL/);
+  assert.match(event, /roles\.push\("owner"\)/);
 });

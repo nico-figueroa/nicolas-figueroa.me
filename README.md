@@ -70,23 +70,31 @@ Never put secrets in a `PUBLIC_` variable, commit them, or send them in chat.
 | `OPENAI_CALLS_ENABLED=true` | For OpenAI calls | First required operator opt-in. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED=true` | For OpenAI calls | Attestation that the provider-side limit was separately configured and verified. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED=true` | For Guide adaptation | Attestation that retrieval quality was reviewed. |
-| `OWNER_IDENTITY_EMAIL` | Recovery fallback only | Exact existing owner email. Use temporarily if a recovered Identity session has not yet received the `owner` role. |
+| `OWNER_IDENTITY_EMAIL` | Yes for owner access | Exact owner Identity email. Signup receives the `owner` role only when this email matches; a matching signed-in account is also authorized if its token lacks that role claim. |
 
-`OPENAI_MODEL` and `OPENAI_EMBEDDING_MODEL` are optional overrides. The embedding
-model must remain `text-embedding-3-small` with 1,536 dimensions because that
-matches the reviewed corpus.
+`OPENAI_MODEL` is optional and defaults to `gpt-6-luna`, OpenAI's recommended
+replacement for the deprecated GPT-4.1 mini and its efficient model for focused
+tasks. `OPENAI_EMBEDDING_MODEL` is optional; it must remain
+`text-embedding-3-small` with 1,536 dimensions because that matches the
+reviewed corpus.
 
 ## Owner Identity setup
 
 1. Open the project's **Identity** settings in the Netlify dashboard.
 2. Set registration to **Invite only**.
-3. Invite the owner's email address.
-4. Use the invitation link to choose a password, or sign in at `/owner/`.
+3. Set `OWNER_IDENTITY_EMAIL` to the owner's exact Identity email in Netlify
+   environment variables.
+4. Invite that email and open the invitation link; `/owner/` displays the
+   password setup form for a valid invite or recovery token.
+5. If sign-in reports `Email not confirmed`, confirm the account through its
+   Identity confirmation email or dashboard before signing in.
 
-The `identity` event Function grants the `owner` role at invite signup and login.
-Existing accounts receive it on their next login or token refresh. Identity
-email templates, SMTP, and external providers are configured in Netlify's
-dashboard, not through repository environment variables.
+The `identity` event Function grants the `owner` role only to the configured
+owner email at signup. Existing owner accounts can use the configured email
+fallback even if they do not have an owner role claim. Role changes otherwise
+take effect on the next login or token refresh. Identity email templates, SMTP,
+and external providers are configured in Netlify's dashboard, not through
+repository environment variables.
 
 ## Database migrations and corpus
 
