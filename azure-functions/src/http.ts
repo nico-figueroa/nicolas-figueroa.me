@@ -12,22 +12,30 @@ export const RESPONSE_HEADERS = {
 export function allowedOrigin(
   environment: NodeJS.ProcessEnv = process.env,
 ): string | null {
-  const value = environment.API_ALLOWED_ORIGIN?.trim();
-  if (!value) return null;
-  try {
-    const parsed = new URL(value);
-    if (
-      parsed.protocol !== "https:"
-      || parsed.username
-      || parsed.password
-      || parsed.pathname !== "/"
-      || parsed.search
-      || parsed.hash
-    ) return null;
-    return parsed.origin;
-  } catch {
-    return null;
-  }
+  return allowedOrigins(environment)[0] ?? null;
+}
+
+export function allowedOrigins(
+  environment: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const raw = environment.API_ALLOWED_ORIGIN?.split(",") ?? [];
+  const valid = raw.map((value) => value.trim()).map((value) => {
+    try {
+      const parsed = new URL(value);
+      if (
+        parsed.protocol !== "https:"
+        || parsed.username
+        || parsed.password
+        || parsed.pathname !== "/"
+        || parsed.search
+        || parsed.hash
+      ) return null;
+      return parsed.origin;
+    } catch {
+      return null;
+    }
+  });
+  return [...new Set(valid.filter((value): value is string => value !== null))];
 }
 
 // Generates CORS headers for a given request if the origin is allowed
@@ -36,11 +44,11 @@ export function corsHeaders(
   methods: string,
   environment: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> | null {
-  const expected = allowedOrigin(environment);
+  const expected = allowedOrigins(environment);
   const origin = request.headers.get("origin");
-  if (!expected || !origin || origin !== expected) return null;
+  if (!origin || !expected.includes(origin)) return null;
   return {
-    "access-control-allow-origin": expected,
+    "access-control-allow-origin": origin,
     "access-control-allow-methods": methods,
     "access-control-allow-headers": "content-type",
     "access-control-max-age": "600",

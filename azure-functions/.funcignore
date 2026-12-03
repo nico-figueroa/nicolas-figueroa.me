@@ -2,6 +2,11 @@ node_modules/typescript/
 node_modules/tsx/
 node_modules/rimraf/
 tests/
+azure-tests/
 src/
 tsconfig.json
+local.settings.json
+.env
+.env.*
+.azurite/
 *.log

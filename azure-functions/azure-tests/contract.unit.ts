@@ -3,7 +3,7 @@ import test from "node:test";
 import type { HttpRequest } from "@azure/functions";
 import { createSqlConfiguration } from "../src/db.js";
 import { parseEvidenceQuery } from "../src/guide.js";
-import { allowedOrigin, corsHeaders } from "../src/http.js";
+import { allowedOrigin, allowedOrigins, corsHeaders } from "../src/http.js";
 
 // Helper function to create a mock HTTP request for testing purposes
 function request(
@@ -34,8 +34,14 @@ test("SQL configuration requires runtime credentials and keeps TLS verification 
 
 // Test suite for verifying CORS behavior with a single allowed HTTPS origin
 test("CORS accepts exactly one configured HTTPS origin", () => {
-  const environment = { API_ALLOWED_ORIGIN: "https://portfolio.example" };
+  const environment = {
+    API_ALLOWED_ORIGIN: "https://portfolio.example, https://deploy-preview.example",
+  };
   assert.equal(allowedOrigin(environment), "https://portfolio.example");
+  assert.deepEqual(allowedOrigins(environment), [
+    "https://portfolio.example",
+    "https://deploy-preview.example",
+  ]);
   assert.equal(corsHeaders(request("https://api.example", {
     origin: "https://portfolio.example",
   }), "GET, OPTIONS", environment)?.["access-control-allow-origin"], "https://portfolio.example");

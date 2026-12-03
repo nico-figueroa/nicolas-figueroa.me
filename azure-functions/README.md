@@ -22,7 +22,7 @@ Set these Function App settings in `local.settings.json` for local work and in A
 | `AZURE_SQL_DATABASE` | Azure SQL database name |
 | `AZURE_SQL_RUNTIME_USER` | Contained least-privilege SQL user |
 | `AZURE_SQL_RUNTIME_PASSWORD` | Password for that runtime user |
-| `API_ALLOWED_ORIGIN` | One exact Netlify origin, for example `https://portfolio.example` |
+| `API_ALLOWED_ORIGIN` | Comma-separated exact HTTPS origins, for example the production Netlify domain and a specific deploy-preview origin; no wildcard or path |
 | `PUBLIC_AZURE_FUNCTION_BASE_URL` | Public Function App base URL used by the frontend, for example `https://app.azurewebsites.net/` |
 
 `AZURE_SQL_RUNTIME_USER` must be the runtime user, not the migration/admin user. It needs only
