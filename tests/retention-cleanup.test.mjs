@@ -3,23 +3,21 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { runRetentionCleanup } from "../functions/retention-cleanup.mjs";
 
-test("daily scheduled cleanup performs one bounded Postgres call, purges expired Fit jobs, and reports backlog", async () => {
+test("daily scheduled cleanup performs one bounded Postgres call and reports backlog", async () => {
   const config = await readFile(new URL("../netlify.toml", import.meta.url), "utf8");
   assert.match(config, /\[functions\."retention-cleanup"\]\s+schedule = "@daily"/);
   const logs = [];
-  const statements = [];
+  let calls = 0;
   const result = await runRetentionCleanup({
     getClient: async () => ({
-      sql: async (parts) => {
-        statements.push(parts.join("?"));
+      sql: async () => {
+        calls += 1;
         return [{ Deleted: "300", Backlog: true }];
       },
     }),
     log: { log: (value) => logs.push(JSON.parse(value)) },
   });
-  assert.equal(statements.length, 2);
-  assert.match(statements[0], /prune_portfolio_records\(100\)/);
-  assert.match(statements[1], /DELETE FROM fit_job WHERE created_at < now\(\) - interval '15 minutes'/);
+  assert.equal(calls, 1);
   assert.deepEqual(result, { parentRowsDeleted: 300, backlog: true });
   assert.deepEqual(logs, [{
     event: "retention_cleanup",

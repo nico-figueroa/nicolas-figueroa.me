@@ -11,11 +11,6 @@ export async function runRetentionCleanup({
         FROM prune_portfolio_records(100)
     `;
     const row = rows[0];
-    // Undelivered Fit jobs are normally removed on the next submission or poll;
-    // this daily pass removes any abandoned ones.
-    await database.sql`
-      DELETE FROM fit_job WHERE created_at < now() - interval '15 minutes'
-    `;
     const deleted = Number(row?.Deleted);
     if (!Number.isSafeInteger(deleted) || deleted < 0 || deleted > 400
       || ![0, 1, false, true].includes(row.Backlog)) {

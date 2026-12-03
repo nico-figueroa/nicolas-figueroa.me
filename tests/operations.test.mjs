@@ -10,11 +10,12 @@ test("Netlify owns schema application through ordered native migrations", async 
     "20261203010000_create_portfolio_storage.sql",
     "20261203011000_seed_guide_vectors.sql",
     "20261203020000_create_fit_jobs.sql",
+    "20261203030000_drop_fit_jobs.sql",
   ]);
-  const [schema, seed, fitJobs] = await Promise.all(names.sort().map((name) =>
+  const [schema, seed, , dropFitJobs] = await Promise.all(names.sort().map((name) =>
     readFile(new URL(`../netlify/database/migrations/${name}`, import.meta.url), "utf8")));
-  assert.match(fitJobs, /CREATE TABLE fit_job/);
-  assert.match(fitJobs, /CHECK \(status = 'queued' OR job_description IS NULL\)/);
+  // Fit must not keep job text or reports server-side (FR-07).
+  assert.match(dropFitJobs, /DROP TABLE IF EXISTS fit_job;/);
   assert.match(schema, /CREATE TABLE feedback_vote/);
   assert.match(schema, /CREATE TRIGGER guide_vector_content_changed/);
   assert.match(schema, /CREATE OR REPLACE FUNCTION prune_portfolio_records/);

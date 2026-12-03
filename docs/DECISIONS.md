@@ -249,7 +249,7 @@ applied, the schedule is not verified deployed; do not rely on cleanup until
 the least-privilege runtime identity, deployment, and schedule have been
 independently validated.
 
-## ADR-011 — Run Fit as a temporary background job; keep result history in the browser session
+## ADR-011 — Keep Fit synchronous within a bounded time budget; keep result history in the browser session
 
 ### Status
 
@@ -258,16 +258,16 @@ Preview.
 
 ### Decision
 
-Fit's two model stages can exceed Netlify's 60-second synchronous limit for
-long job descriptions. `POST check-nicos-fit` stores the extracted text in a
-`fit_job` row and returns `202 {jobId}`. The browser then calls the
-`fit-assessment-background` Function and polls `GET check-nicos-fit?job=`.
-The worker clears the stored text when it claims the job. The poll deletes the
-row when it returns the report or error. Queued jobs that never start within
-90 seconds, and running jobs older than 330 seconds, are reported as stalled
-and deleted. Rows older than 15 minutes are purged when new jobs are created
-and by the daily retention Function. When the database is not configured,
-Fit falls back to the synchronous path.
+Fit stays a single synchronous request so that no job description or report
+is stored (FR-07). To fit long job descriptions inside Netlify's 60-second
+limit, the analysis is bounded:
+
+- job lines are grouped into at most 16 passages for classification;
+- requirements are assessed in parallel batches of at most 10;
+- every OpenAI request uses `reasoning.effort: "low"`;
+- one 57-second budget, measured from request arrival, covers input retrieval,
+  the usage event, and both model stages. When it runs out, Fit returns its
+  timeout error instead of being cut off by the platform.
 
 Guide and Fit results are kept in a per-tab `sessionStorage` list (at most
 10 entries per module) so visitors can reopen them until the browser session
@@ -275,8 +275,12 @@ ends. No cookie, identifier, or server record is used for this list.
 
 ### Rationale and limits
 
-The browser triggers the worker because team-login protection on Deploy
-Previews rejects server-to-server calls. Background Functions retry on error,
-so the worker never throws and the queued-to-running claim makes retries
-no-ops. Votes cast on reopened results are still bound by the signed
-response identifier's expiry.
+A background function with database polling was implemented briefly and
+rejected because it stored submissions and reports, which conflicts with
+FR-07. Its `fit_job` table was already migrated, so
+`20261203030000_drop_fit_jobs.sql` drops it rather than deleting the applied
+migration. Very long descriptions or slow provider responses can still exceed
+the budget and return the timeout error. `reasoning.effort` requires a
+reasoning-capable `OPENAI_MODEL` such as the default `gpt-6-luna`. Votes cast
+on reopened results are still bound by the signed response identifier's
+expiry.

@@ -284,14 +284,12 @@ test("privacy describes AI, feedback, retention, and provider limits accurately"
   assert.match(feedback, /response identifier/i);
   assert.match(feedback, /no prompt/i);
   assert.match(feedback, /generated answer/i);
-  assert.match(fit, /does not keep[^.]*long-term records/i);
-  assert.match(fit, /temporary database job record[^.]*deleted[^.]*15 minutes/i);
+  assert.match(fit, /does not persist/i);
   assert.match(fit, /prompt/i);
   assert.match(fit, /job description/i);
   assert.match(fit, /uploaded document/i);
   assert.match(fit, /generated answer/i);
-  assert.match(retention, /does not maintain[^.]*long-term application records/i);
-  assert.match(retention, /temporary job record only until the report is delivered/i);
+  assert.match(retention, /does not maintain[^.]*persist/i);
   assert.match(sectionText("Technical information and cookies"), /session storage[^.]*cleared when the browser session ends/i);
   assert.match(retention, /Guide questions/i);
   assert.match(retention, /Fit submissions/i);

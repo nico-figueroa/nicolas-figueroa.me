@@ -80,11 +80,9 @@ const text = { type: "string" };
 const MAX_PASSAGES = 16;
 // Requirements per assessment request; batches run in parallel.
 const ASSESSMENT_BATCH_SIZE = 10;
-// Leaves headroom for input parsing and the response under Netlify's 60s limit.
-const FIT_TIME_BUDGET_MS = 55_000;
-// Background functions may run for 15 minutes; four minutes bounds provider
-// latency spikes while staying well inside the client's polling window.
-export const FIT_BACKGROUND_TIME_BUDGET_MS = 240_000;
+// Whole-request budget, measured from request arrival, that leaves headroom to
+// send the response before Netlify's 60s synchronous function limit.
+export const FIT_TIME_BUDGET_MS = 57_000;
 
 // Splits a job description into passages, each containing a group of lines.
 export function jobPassages(description) {

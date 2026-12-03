@@ -22,14 +22,11 @@ served by Netlify Functions from `functions/`.
 - `functions/ai-guide.mjs`: validates and rate-limits Guide requests, embeds the
   question, retrieves exact Postgres corpus evidence, and optionally asks
   OpenAI to synthesize a cited answer.
-- `functions/check-nicos-fit.mjs`: validates Fit inputs, queues a temporary
-  `fit_job` row and returns `202 {jobId}`, and answers `GET ?job=` polls
-  (deleting the row when the report is delivered). Without database
-  configuration it runs the gated two-stage OpenAI analysis synchronously.
-- `functions/fit-assessment-background.mjs`: Netlify background Function
-  (15-minute limit) that claims a queued job, clears its text, runs the
-  analysis, and stores the report or error. The browser triggers it because
-  Deploy Previews are protected by team login.
+- `functions/check-nicos-fit.mjs`: validates Fit inputs and runs the gated
+  two-stage OpenAI analysis synchronously within one 57-second budget measured
+  from request arrival (under Netlify's 60-second limit). Requirements are
+  grouped into at most 16 passages and assessed in parallel batches of up to
+  10 with low reasoning effort. No Fit input or report is stored.
 - `functions/interaction-event.mjs`: persists allowlisted aggregate events.
 - `functions/interaction-feedback.mjs`: persists one signed, response-linked
   vote per module/response.
@@ -52,7 +49,11 @@ netlify/database/migrations/
   20261203010000_create_portfolio_storage.sql
   20261203011000_seed_guide_vectors.sql
   20261203020000_create_fit_jobs.sql
+  20261203030000_drop_fit_jobs.sql
 ```
+
+The `fit_job` pair is a superseded experiment. Applied migrations are
+immutable, so the table is dropped by a roll-forward migration.
 
 The schema stores:
 
@@ -60,15 +61,13 @@ The schema stores:
 - response-linked feedback votes;
 - Guide corpus rows and 1,536-dimensional JSON embeddings;
 - Guide experiment counters and policy state;
-- owner-visible behavior-change audit records;
-- temporary Fit jobs (`fit_job`) that exist only until the report is
-  delivered or 15 minutes pass.
+- owner-visible behavior-change audit records.
 
-Apart from those temporary Fit jobs, it does not store Guide questions, Fit
-submissions, generated answers, visitor identifiers, owner passwords, MFA
-challenges, or Identity sessions. Guide and Fit result lists for revisiting
-answers are kept in the visitor's browser `sessionStorage`
-(`src/scripts/session-history.mjs`) and are never sent to the server.
+It does not store Guide questions, Fit submissions, generated answers, visitor
+identifiers, owner passwords, MFA challenges, or Identity sessions. Guide and
+Fit result lists for revisiting answers are kept in the visitor's browser
+`sessionStorage` (`src/scripts/session-history.mjs`) and are never sent to the
+server.
 
 ## Guide retrieval
 
