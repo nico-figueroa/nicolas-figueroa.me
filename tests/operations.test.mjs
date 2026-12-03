@@ -11,11 +11,16 @@ test("Netlify owns schema application through ordered native migrations", async 
     "20261203011000_seed_guide_vectors.sql",
     "20261203020000_create_fit_jobs.sql",
     "20261203030000_drop_fit_jobs.sql",
+    "20261203040000_refresh_guide_vectors.sql",
+    "20261203050000_add_link_click_metric.sql",
   ]);
-  const [schema, seed, , dropFitJobs] = await Promise.all(names.sort().map((name) =>
+  const [schema, seed, , dropFitJobs, refresh, linkClicks] = await Promise.all(names.sort().map((name) =>
     readFile(new URL(`../netlify/database/migrations/${name}`, import.meta.url), "utf8")));
   // Fit must not keep job text or reports server-side (FR-07).
   assert.match(dropFitJobs, /DROP TABLE IF EXISTS fit_job;/);
+  assert.match(refresh, /DELETE FROM guide_vector_content;\s+INSERT INTO guide_vector_content/);
+  assert.match(linkClicks, /'link_click'/);
+  assert.match(linkClicks, /'resume_download_link_click'/);
   assert.match(schema, /CREATE TABLE feedback_vote/);
   assert.match(schema, /CREATE TRIGGER guide_vector_content_changed/);
   assert.match(schema, /CREATE OR REPLACE FUNCTION prune_portfolio_records/);
@@ -29,7 +34,7 @@ test("offline vector generation validates artifacts without a database connectio
     "--check",
   ], { encoding: "utf8", timeout: 15_000 });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Reviewed vector artifacts: 85 rows/);
+  assert.match(result.stdout, /Reviewed vector artifacts: 165 rows/);
   const invalid = spawnSync(process.execPath, [
     "scripts/load-guide-vectors.mjs",
     "--write",

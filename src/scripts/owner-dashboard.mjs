@@ -34,6 +34,25 @@ const evaluationArea = document.querySelector("[data-guide-evaluation]");
 const approveButton = document.querySelector("[data-guide-approve]");
 const confirmDialog = document.querySelector("[data-guide-confirm]");
 const confirmApproval = document.querySelector("[data-guide-confirm-approve]");
+/** @type {Record<string, string>} */
+const METRIC_LABELS = {
+  page_view: "Page view",
+  ai_request: "AI request",
+  resume_download_link_click: "Resume download link click",
+  link_click: "Link click",
+};
+/** @type {Record<string, string>} */
+const LINK_CATEGORY_LABELS = {
+  "internal-navigation": "Internal navigation",
+  "evidence-download": "Evidence document",
+  "resume-download": "Resume PDF",
+  linkedin: "LinkedIn",
+  github: "GitHub",
+  email: "Email",
+  youtube: "YouTube",
+  "project-demo": "Project demo",
+  "external-other": "Other external site",
+};
 /** @type {{ experimentId: string, policyVersion: number } | null} */
 let pendingCandidate = null;
 /** @type {string | null} */
@@ -256,13 +275,14 @@ function showDashboard(data) {
   changes.replaceChildren();
   for (const item of data.aggregates || []) {
     const row = document.createElement("tr");
+    const linkClick = item.Metric === "link_click";
     appendCells(row, [
       String(item.AggregateDate || "").slice(0, 10),
-      item.Metric === "resume_download_link_click"
-        ? "Resume download link click"
-        : item.Metric,
+      METRIC_LABELS[item.Metric] || item.Metric,
       item.Module,
-      item.PageKey,
+      linkClick
+        ? LINK_CATEGORY_LABELS[item.PageKey.replace(/^link-/, "")] || item.PageKey
+        : item.PageKey,
       item.Total,
     ]);
     row.lastElementChild?.classList.add("text-right");

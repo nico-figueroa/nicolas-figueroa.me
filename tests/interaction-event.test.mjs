@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handleInteractionEvent } from "../functions/interaction-event.mjs";
+import { createInteractionStore, LINK_CATEGORIES } from "../src/server/interactions-store.mjs";
 
 function request(payload, method = "POST") {
   return new Request("https://portfolio.test/.netlify/functions/interaction-event", {
@@ -77,5 +78,44 @@ test("actual page keys and module combinations are accepted", async () => {
       async () => {},
     );
     assert.equal(response.status, 200);
+  }
+});
+
+test("event endpoint persists through the real store with today's UTC date", async () => {
+  let values;
+  const store = createInteractionStore({
+    getClient: async () => ({ sql: async (_parts, ...params) => { values = params; } }),
+  });
+  const response = await handleInteractionEvent(
+    request({ metric: "page_view", module: "site", pageKey: "home" }),
+    { ip: "event-real-store" },
+    store.recordAggregateEvent,
+  );
+  assert.equal(response.status, 200);
+  assert.ok(values[0] instanceof Date);
+  assert.deepEqual(values.slice(1), ["page_view", "site", "home"]);
+});
+
+test("link clicks are accepted only as site-wide categories", async () => {
+  for (const category of LINK_CATEGORIES) {
+    const response = await handleInteractionEvent(
+      request({ metric: "link_click", module: "site", pageKey: `link-${category}` }),
+      { ip: `link-${category}` },
+      async () => {},
+    );
+    assert.equal(response.status, 200);
+  }
+  for (const payload of [
+    { metric: "link_click", module: "site", pageKey: "home" },
+    { metric: "link_click", module: "site", pageKey: "link-https-example-com" },
+    { metric: "link_click", module: "resume", pageKey: "link-github" },
+    { metric: "page_view", module: "site", pageKey: "link-github" },
+  ]) {
+    const response = await handleInteractionEvent(
+      request(payload),
+      { ip: `link-invalid-${payload.pageKey}-${payload.module}-${payload.metric}` },
+      async () => assert.fail("invalid link event persisted"),
+    );
+    assert.equal(response.status, 400);
   }
 });

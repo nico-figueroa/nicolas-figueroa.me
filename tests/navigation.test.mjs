@@ -64,15 +64,17 @@ test("the About and Privacy pages are routed and linked from the appropriate sur
   assert.ok(privacy.sections.length > 0);
 });
 
-test("aggregate browser tracking labels resume link clicks without visitor identifiers", () => {
+test("aggregate browser tracking labels link clicks by category without visitor identifiers", () => {
   assert.match(layout, /interaction-events\.js/);
   assert.match(interactionTracker, /record\("page_view"/);
   assert.match(interactionTracker, /resume_download_link_click/);
+  assert.match(interactionTracker, /record\("link_click", "site", `link-\$\{category\}`\)/);
   assert.match(interactionTracker, /\/evidence\/resume-pdf\.pdf/);
   assert.doesNotMatch(
     interactionTracker,
     /location\.search|localStorage|sessionStorage|visitorId|question|jobDescription/,
   );
+  assert.match(JSON.stringify(privacy), /link clicks grouped into fixed categories/);
 });
 
 test("mobile navigation keeps Browse portfolio sections in the header only", () => {

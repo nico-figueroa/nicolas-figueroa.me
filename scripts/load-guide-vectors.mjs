@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { GUIDE_DIMENSIONS, GUIDE_EMBEDDING_MODEL,
   guideContentHash, validGuideVector } from "../src/server/guide-sql.mjs";
 
-export const GUIDE_SOURCE_REVISION = "b570e3579095dd66e280eeec0232a76bba160567287d18d5938a25cf99b96b5a";
+export const GUIDE_SOURCE_REVISION = "59df0957222bb7bd138438ac80c156da60991c085b90a5daf4526d7f23c28aff";
 
 export async function prepareGuideRows() {
   const [corpusBytes, metadataBytes, embeddingBytes] = await Promise.all([
@@ -17,9 +17,9 @@ export async function prepareGuideRows() {
     throw new Error("Corpus revision differs from the reviewed snapshot.");
   }
   if (createHash("sha256").update(metadataBytes).digest("hex")
-      !== "7154e6bf11bee904cbff2f940aec31018519e082a0743967686152da1ac9251c"
+      !== "3b54c603ae7ef6037454a237208c258c2500edaa580f12a2c8a49386c2c6df87"
     || createHash("sha256").update(embeddingBytes).digest("hex")
-      !== "b7a0c8a1add25ab2d9346b794b1a5861267fd32ce2750065ccbc1c26a3e3980a") {
+      !== "cabffdbabc6f1832e537dc37b5f48c248e3bc721a738a31c8d93bc452f473fde") {
     throw new Error("Corpus metadata or embedding artifact differs from the reviewed snapshot.");
   }
   const corpus = JSON.parse(corpusBytes);
@@ -74,7 +74,10 @@ export async function buildGuideSeedMigration() {
   ${GUIDE_DIMENSIONS},
   ARRAY[${row.vector.join(",")}]::double precision[]
 )`).join(",\n");
+  // Replaces the whole corpus so a new roll-forward migration can refresh vectors.
   return `BEGIN;
+
+DELETE FROM guide_vector_content;
 
 INSERT INTO guide_vector_content (
   content_id,

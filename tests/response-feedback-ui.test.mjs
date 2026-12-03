@@ -39,7 +39,7 @@ async function feedbackHarness() {
   const fetch = (_url, init) => new Promise((resolve, reject) => {
     requests.push({ body: JSON.parse(init.body), resolve, reject });
   });
-  runInNewContext(script, { document, HTMLElement: Element, CustomEvent, readApiResponse,
+  runInNewContext(script, { document, HTMLElement: Element, HTMLButtonElement: Element, CustomEvent, readApiResponse,
     isInteractionTokenShape, fetch });
   return {
     section, status, buttons, requests,

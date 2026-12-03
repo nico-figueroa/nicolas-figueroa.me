@@ -36,7 +36,8 @@ const { module: moduleName } = Astro.props;
   for (const section of feedbackSections) {
     if (!(section instanceof HTMLElement)) continue;
     const status = section.querySelector("[data-feedback-status]");
-    const buttons = [...section.querySelectorAll("[data-feedback-vote]")];
+    const buttons = [...section.querySelectorAll("button[data-feedback-vote]")]
+      .filter((button) => button instanceof HTMLButtonElement);
     let interactionId = "";
     let saving = false;
     let responseVersion = 0;
@@ -73,8 +74,9 @@ const { module: moduleName } = Astro.props;
         saving = true;
         for (const option of buttons) option.disabled = true;
         status.textContent = "Saving your rating…";
+        let accessExpired = false;
         try {
-          await readApiResponse(await fetch("/.netlify/functions/interaction-feedback", {
+          const response = await fetch("/.netlify/functions/interaction-feedback", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
@@ -82,11 +84,16 @@ const { module: moduleName } = Astro.props;
               interactionId: requestInteractionId,
               vote: button.dataset.feedbackVote,
             }),
-          }));
+          });
+          // The function never returns 401; it comes from site access protection.
+          accessExpired = response.status === 401;
+          await readApiResponse(response);
           if (responseVersion === requestVersion) status.textContent = "Thank you. Your rating was saved.";
         } catch {
           if (responseVersion === requestVersion) {
-            status.textContent = "Your rating could not be confirmed. Please try again later.";
+            status.textContent = accessExpired
+              ? "Your site access session expired. Reload the page, sign in if prompted, and rate again."
+              : "Your rating could not be confirmed. Please try again later.";
             for (const option of buttons) option.disabled = false;
           }
         } finally {

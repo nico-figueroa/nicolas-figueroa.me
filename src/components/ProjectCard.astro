@@ -23,7 +23,7 @@ const { name, description, technologies, source, productionLinks = [], relatedLi
       <a class="break-words text-[var(--accent)] underline" href={source}>Source repository</a>
     )}
     {productionLinks.map((link) => (
-      <a class="break-words text-[var(--accent)] underline" href={link.url}>{link.label}</a>
+      <a class="break-words text-[var(--accent)] underline" href={link.url} data-link-category="project-demo">{link.label}</a>
     ))}
     {relatedLinks.map((link) => (
       <a class="break-words text-[var(--accent)] underline" href={link.url}>{link.label}</a>

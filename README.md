@@ -102,8 +102,16 @@ Netlify's dashboard, not through repository environment variables.
 
 Netlify automatically applies `netlify/database/migrations/` on Deploy Previews
 and production deploys. Do not modify, rename, or delete an applied migration.
-The initial schema and reviewed 85-row Guide corpus are committed as ordered
-migrations.
+The initial schema and reviewed Guide corpus are committed as ordered
+migrations; corpus refreshes are roll-forward migrations that replace every
+vector row (currently 165).
+
+To refresh the corpus, run `python scripts/fetch_external_sources.py` (public
+GitHub and YouTube snapshot), `python scripts/build_corpus.py`,
+`python scripts/chunk_content.py`, and `python scripts/generate_embeddings.py`;
+then update the pinned hashes in `scripts/load-guide-vectors.mjs` and write a
+new migration with
+`node scripts/load-guide-vectors.mjs --write <new-migration>.sql --confirm-reviewed-artifacts`.
 
 To validate the checked-in corpus without contacting a database:
 

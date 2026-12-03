@@ -88,7 +88,7 @@ operation.
   enabled after the owner has independently managed and verified the shared
   provider-side monthly limit; overshoot is possible.
 - Keep secrets out of source control, static assets, client requests, and chat.
-- The current Guide corpus contains 85 real vectors. Do not pad it with
+- The current Guide corpus contains 165 real vectors. Do not pad it with
   synthetic vectors or claim an ANN/vector index is used.
 
 ## Assumptions and unresolved approvals

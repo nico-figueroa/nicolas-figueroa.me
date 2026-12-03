@@ -47,12 +47,15 @@ function row(id, distance) {
   };
 }
 
-test("reviewed corpus artifacts contain 85 valid vectors and generate one seed migration", async () => {
+test("reviewed corpus artifacts contain 165 valid vectors and generate one replacement migration", async () => {
   const rows = await prepareGuideRows();
-  assert.equal(rows.length, 85);
+  assert.equal(rows.length, 165);
   assert.ok(rows.every((item) => item.vector.length === 1536 && item.hash === guideContentHash(item.text)));
+  assert.ok(rows.some((item) => item.source === "/contact/"
+    && item.text.includes("nico.figueroa.hidalgo@outlook.com")));
   const migration = await buildGuideSeedMigration();
-  assert.equal((migration.match(/\n\),?\n?/g) || []).length > 85, true);
+  assert.equal((migration.match(/\n\),?\n?/g) || []).length > 165, true);
+  assert.match(migration, /DELETE FROM guide_vector_content;/);
   assert.match(migration, /INSERT INTO guide_vector_content/);
   assert.doesNotMatch(migration, /CREATE TABLE|UPDATE guide_adaptation/i);
 });

@@ -35,13 +35,44 @@
 
   record("page_view", module, pageKey);
 
+  const hostCategories = [
+    [/(^|\.)linkedin\.com$/, "linkedin"],
+    [/(^|\.)github\.com$/, "github"],
+    [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube"],
+  ];
+
+  // Only a fixed category is sent; the clicked URL never leaves the browser.
+  function linkCategory(anchor, url) {
+    if (anchor.dataset.linkCategory === "project-demo") return "project-demo";
+    if (url.protocol === "mailto:") return "email";
+    if (url.origin === window.location.origin) {
+      if (url.pathname === "/evidence/resume-pdf.pdf") return "resume-download";
+      if (url.pathname.startsWith("/evidence/")) return "evidence-download";
+      return "internal-navigation";
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const match = hostCategories.find(([pattern]) => pattern.test(url.hostname));
+    return match ? match[1] : "external-other";
+  }
+
   document.addEventListener("click", (event) => {
     const anchor = event.target instanceof Element
-      ? event.target.closest("a[download]")
+      ? event.target.closest("a[href]")
       : null;
-    if (!anchor || new URL(anchor.href, window.location.href).pathname !== "/evidence/resume-pdf.pdf") {
+    if (!anchor) return;
+    let url;
+    try {
+      url = new URL(anchor.href, window.location.href);
+    } catch {
       return;
     }
-    record("resume_download_link_click", "resume", "resume");
+    const samePageAnchor = url.origin === window.location.origin
+      && url.pathname === window.location.pathname
+      && url.hash;
+    const category = samePageAnchor ? null : linkCategory(anchor, url);
+    if (category) record("link_click", "site", `link-${category}`);
+    if (anchor.hasAttribute("download") && url.pathname === "/evidence/resume-pdf.pdf") {
+      record("resume_download_link_click", "resume", "resume");
+    }
   }, { capture: true });
 })();

@@ -221,8 +221,10 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     }
   }
 
+  type SavedFitEntry = { id: string; label: string; payload: any };
+
   // Renders a Fit report into the results area. Used for new and reopened analyses.
-  function renderFitReport(payload) {
+  function renderFitReport(payload: any) {
     if (!(results instanceof HTMLElement)) throw new Error("The Fit results area is unavailable.");
     const gapCount = results.querySelector("[data-fit-gap-count]");
     const summaryTime = results.querySelector("[data-fit-summary-time]");
@@ -408,7 +410,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     if (!(historySection instanceof HTMLElement) || !(historyList instanceof HTMLElement)) return;
     renderSessionHistory(historySection, historyList, history.list(), {
       activeId,
-      describe: (entry) => Number.isFinite(entry.payload?.matchScore)
+      describe: (entry: SavedFitEntry) => Number.isFinite(entry.payload?.matchScore)
         ? `${entry.payload.matchScore}% evidence coverage`
         : "",
       onOpen: openSavedAnalysis,
@@ -416,7 +418,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
   }
 
   // Renders first so only reports that pass client validation are saved.
-  function showReport(payload, resolveEntryId: () => string) {
+  function showReport(payload: any, resolveEntryId: () => string) {
     renderFitReport(payload);
     const entryId = resolveEntryId();
     if (typeof payload.interactionId === "string") {
@@ -431,7 +433,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     });
   }
 
-  function openSavedAnalysis(entry) {
+  function openSavedAnalysis(entry: SavedFitEntry) {
     if (!(status instanceof HTMLElement)) return;
     if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
     document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "fit" } }));

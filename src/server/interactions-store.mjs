@@ -2,10 +2,23 @@ import { getDatabaseClient, withDatabaseTransaction } from "./sql.mjs";
 import { guideAdaptationQualityConfigured } from "./guide-adaptation.mjs";
 
 const EVENT_MODULES = new Set(["site", "guide", "fit", "resume"]);
+export const LINK_CATEGORIES = Object.freeze([
+  "internal-navigation",
+  "evidence-download",
+  "resume-download",
+  "linkedin",
+  "github",
+  "email",
+  "youtube",
+  "project-demo",
+  "external-other",
+]);
+const LINK_CATEGORY_KEYS = LINK_CATEGORIES.map((category) => `link-${category}`);
 const EVENT_METRICS = new Map([
   ["page_view", EVENT_MODULES],
   ["ai_request", new Set(["guide", "fit"])],
   ["resume_download_link_click", new Set(["resume"])],
+  ["link_click", new Set(["site"])],
 ]);
 const PAGE_MODULES = new Map([
   ...["home", "about", "journey", "experience", "projects", "media", "contact",
@@ -14,6 +27,7 @@ const PAGE_MODULES = new Map([
   ["check-fit", "fit"],
   ...["resume", "resume-ai-engineering", "resume-engineering-manager",
     "resume-leadership", "resume-recruiter"].map((key) => [key, "resume"]),
+  ...LINK_CATEGORY_KEYS.map((key) => [key, "site"]),
 ]);
 
 function utcDate(value = new Date()) {
@@ -43,6 +57,9 @@ export function validateAggregateEvent(event) {
   }
   if (metric === "resume_download_link_click" && pageKey !== "resume") {
     throw new TypeError("Resume link clicks require the resume page key.");
+  }
+  if ((metric === "link_click") !== LINK_CATEGORY_KEYS.includes(pageKey)) {
+    throw new TypeError("Link clicks require a link category key.");
   }
   return { metric, module, pageKey };
 }

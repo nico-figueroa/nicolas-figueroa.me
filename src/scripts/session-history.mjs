@@ -96,6 +96,13 @@ export function createSessionHistory(key, {
 
 // Renders reopen buttons for each saved entry. `describe` returns the secondary
 // text shown after the label (for example a score or source count).
+/** @typedef {{ id: string, label: string, savedAt: number, payload: any }} SessionHistoryEntry */
+/**
+ * @param {HTMLElement} section
+ * @param {HTMLElement} list
+ * @param {SessionHistoryEntry[]} entries
+ * @param {{ describe?: (entry: SessionHistoryEntry) => string, onOpen?: (entry: SessionHistoryEntry) => void, activeId?: string }} [options]
+ */
 export function renderSessionHistory(section, list, entries, { describe = () => "", onOpen, activeId } = {}) {
   list.replaceChildren();
   for (const entry of entries) {

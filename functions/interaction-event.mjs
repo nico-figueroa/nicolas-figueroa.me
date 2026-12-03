@@ -40,7 +40,7 @@ export async function handleInteractionEvent(request, context = {}, recordEvent 
     return jsonResponse({ error: "A valid aggregate event is required." }, 400);
   }
   try {
-    await recordEvent({ metric, module, pageKey }, request);
+    await recordEvent({ metric, module, pageKey });
     return jsonResponse({ recorded: true });
   } catch {
     return jsonResponse({ error: "Usage counting is temporarily unavailable." }, 503);

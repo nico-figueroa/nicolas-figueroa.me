@@ -100,7 +100,7 @@ reviewed corpus migrations to isolated Deploy Preview branches and production.
 ### Decision
 
 The Guide embeds a question with `text-embedding-3-small`, reads
-`guide_vector_content` from Netlify Database, and ranks all 85 reviewed
+`guide_vector_content` from Netlify Database, and ranks all 165 reviewed
 1,536-dimensional vectors with exact cosine distance. It returns
 retrieved evidence and can use OpenAI to synthesize an answer. Each citation
 must include an exact contiguous quote found in the cited excerpt. This is
@@ -113,7 +113,7 @@ does not fall back to local RAG.
 
 The current project scope uses the database provided by Netlify instead of a
 separate cloud database or local RAG.
-The checked-in, provenance-validated corpus has 85 real vectors. The
+The checked-in, provenance-validated corpus has 165 real vectors. The
 implementation deliberately does not pad the corpus or claim an ANN index;
 the exact retrieval path is used for the current corpus size. The original
 historical rationale beyond those constraints is not available.
@@ -122,7 +122,8 @@ historical rationale beyond those constraints is not available.
 
 - Netlify tracks applied migrations and creates isolated preview database
   branches. Applied migration files are immutable.
-- The reviewed 85-row corpus is stored in an initial seed migration.
+- The original 85-row corpus was stored in an initial seed migration; the
+  current 165-row corpus replaces it in `20261203040000_refresh_guide_vectors.sql`.
 - A Postgres trigger invalidates adaptation and increments the corpus
   generation whenever corpus rows change.
 - OpenAI embeddings and optional synthesis remain separate, explicitly gated

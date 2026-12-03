@@ -15,12 +15,18 @@ function runTracker(pathname) {
     }
 
     closest(selector) {
-      assert.equal(selector, "a[download]");
+      assert.equal(selector, "a[href]");
       return this.anchor;
     }
   }
   const context = {
-    window: { location: { pathname, href: `https://portfolio.test${pathname}?campaign=ignored` } },
+    window: {
+      location: {
+        pathname,
+        origin: "https://portfolio.test",
+        href: `https://portfolio.test${pathname}?campaign=ignored`,
+      },
+    },
     document: {
       addEventListener(name, callback, options) {
         listeners.set(name, { callback, options });
@@ -55,27 +61,61 @@ test("page-view event contains only an aggregate metric, module, and query-free 
   });
 });
 
-test("resume download tracking counts only an explicit resume PDF link click", async () => {
+function anchor(href, { download = false, category } = {}) {
+  return {
+    href,
+    dataset: category ? { linkCategory: category } : {},
+    hasAttribute: (name) => name === "download" && download,
+  };
+}
+
+test("resume download tracking counts the resume PDF download and its link category", async () => {
   const { beacons, listeners, Element } = runTracker("/resume/software/");
   const listener = listeners.get("click");
   assert.equal(listener.options.capture, true);
 
   listener.callback({
-    target: new Element({
-      href: "https://portfolio.test/evidence/resume-pdf.pdf?download=1",
-    }),
+    target: new Element(anchor(
+      "https://portfolio.test/evidence/resume-pdf.pdf?download=1",
+      { download: true },
+    )),
   });
-  assert.equal(beacons.length, 2);
+  assert.deepEqual(await Promise.all(beacons.slice(1).map(decodeBeacon)), [
+    { metric: "link_click", module: "site", pageKey: "link-resume-download" },
+    { metric: "resume_download_link_click", module: "resume", pageKey: "resume" },
+  ]);
+});
 
-  listener.callback({
-    target: new Element({
-      href: "https://portfolio.test/projects/?from=resume",
-    }),
-  });
-  assert.equal(beacons.length, 2);
-  assert.deepEqual(await decodeBeacon(beacons[1]), {
-    metric: "resume_download_link_click",
-    module: "resume",
-    pageKey: "resume",
-  });
+test("every link click is counted by fixed category without its URL", async () => {
+  const { beacons, listeners, Element } = runTracker("/projects/");
+  const click = (target) => listeners.get("click").callback({ target });
+  for (const target of [
+    new Element(anchor("https://portfolio.test/about/?from=nav")),
+    new Element(anchor("https://portfolio.test/evidence/wes-report.pdf")),
+    new Element(anchor("https://www.linkedin.com/in/someone")),
+    new Element(anchor("https://github.com/nico-figueroa/private-detail")),
+    new Element(anchor("mailto:someone@example.test")),
+    new Element(anchor("https://youtu.be/abc")),
+    new Element(anchor("https://demo.example.test/", { category: "project-demo" })),
+    new Element(anchor("https://example.test/secret-path")),
+  ]) {
+    click(target);
+  }
+  click(new Element(anchor("https://portfolio.test/projects/#main")));
+  click(new Element(anchor("javascript:void(0)")));
+  click(new Element(null));
+
+  const events = await Promise.all(beacons.slice(1).map(decodeBeacon));
+  assert.deepEqual(events.map((event) => event.pageKey), [
+    "link-internal-navigation",
+    "link-evidence-download",
+    "link-linkedin",
+    "link-github",
+    "link-email",
+    "link-youtube",
+    "link-project-demo",
+    "link-external-other",
+  ]);
+  assert.ok(events.every((event) => event.metric === "link_click" && event.module === "site"));
+  assert.doesNotMatch(JSON.stringify(events), /secret-path|someone|private-detail|example/);
 });

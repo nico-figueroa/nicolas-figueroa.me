@@ -50,14 +50,20 @@ netlify/database/migrations/
   20261203011000_seed_guide_vectors.sql
   20261203020000_create_fit_jobs.sql
   20261203030000_drop_fit_jobs.sql
+  20261203040000_refresh_guide_vectors.sql
+  20261203050000_add_link_click_metric.sql
 ```
 
 The `fit_job` pair is a superseded experiment. Applied migrations are
-immutable, so the table is dropped by a roll-forward migration.
+immutable, so the table is dropped by a roll-forward migration. Corpus
+refreshes likewise replace all `guide_vector_content` rows in a new migration,
+and new aggregate metrics replace the `daily_aggregate` metric CHECK.
 
 The schema stores:
 
-- daily aggregate event counts;
+- daily aggregate event counts (page views, AI requests, resume-link clicks,
+  and link clicks grouped by fixed category such as `link-github`; never the
+  clicked URL);
 - response-linked feedback votes;
 - Guide corpus rows and 1,536-dimensional JSON embeddings;
 - Guide experiment counters and policy state;
@@ -71,7 +77,7 @@ server.
 
 ## Guide retrieval
 
-The checked-in corpus contains 85 reviewed vectors. Runtime retrieval:
+The checked-in corpus contains 165 reviewed vectors. Runtime retrieval:
 
 1. validates the OpenAI embedding;
 2. validates all corpus metadata from Netlify Database;

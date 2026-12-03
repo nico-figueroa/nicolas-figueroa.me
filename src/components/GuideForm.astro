@@ -79,7 +79,21 @@ import ResponseFeedback from "./ResponseFeedback.astro";
   const historyList = document.querySelector("[data-guide-history-list]");
   const history = createSessionHistory(GUIDE_HISTORY_KEY);
 
-  function appendListItem(list, text, className = "") {
+  type GuideSource = { title: string; url: string };
+  type GuidePayload = {
+    answer: string;
+    aiStatus?: string;
+    notice?: string;
+    question?: string;
+    interactionId?: unknown;
+    supportingEvidence?: { title: string; excerpt: string; source: string }[];
+    citations?: GuideSource[];
+    sources?: GuideSource[];
+    suggestedQuestions?: string[];
+  };
+  type SavedGuideEntry = { id: string; label: string; payload: GuidePayload };
+
+  function appendListItem(list: HTMLElement, text: string, className = "") {
     const item = document.createElement("li");
     if (className) item.className = className;
     item.textContent = text;
@@ -87,7 +101,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     return item;
   }
 
-  function appendFormattedText(element, text) {
+  function appendFormattedText(element: HTMLElement, text: string) {
     for (const part of text.split(/(\*\*[^*]+\*\*)/g)) {
       if (part.startsWith("**") && part.endsWith("**")) {
         const strong = document.createElement("strong");
@@ -100,13 +114,13 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     }
   }
 
-  function renderAnswer(text) {
+  function renderAnswer(answer: HTMLElement, text: string) {
     answer.replaceChildren();
     const lines = text
       .replace(/\s+(?=(?:[-*]\s+|\d+[.)]\s+))/g, "\n")
       .split(/\r?\n/);
-    let paragraph = [];
-    let list;
+    let paragraph: string[] = [];
+    let list: HTMLUListElement | null = null;
     const flushParagraph = () => {
       if (!paragraph.length) return;
       const element = document.createElement("p");
@@ -155,13 +169,13 @@ import ResponseFeedback from "./ResponseFeedback.astro";
   }
 
   // Renders a Guide answer into the results area. Used for new and reopened answers.
-  function renderGuideResult(payload) {
+  function renderGuideResult(payload: GuidePayload) {
     if (!(results instanceof HTMLElement) || !(disclaimer instanceof HTMLElement)
       || !(notice instanceof HTMLElement) || !(questionField instanceof HTMLTextAreaElement)
       || !(form instanceof HTMLFormElement) || !(answer instanceof HTMLElement)) {
       throw new Error("The Guide response area is unavailable.");
     }
-    renderAnswer(payload.answer);
+    renderAnswer(answer, payload.answer);
     disclaimer.textContent = payload.aiStatus === "generated"
       ? "AI-generated response: details may be inaccurate or incomplete. Confirm important claims with the cited source links."
       : payload.aiStatus === "unavailable"
@@ -228,7 +242,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     if (!(historySection instanceof HTMLElement) || !(historyList instanceof HTMLElement)) return;
     renderSessionHistory(historySection, historyList, history.list(), {
       activeId,
-      describe: (entry) => {
+      describe: (entry: SavedGuideEntry) => {
         const count = (entry.payload?.citations || entry.payload?.sources || []).length;
         return count ? `${count} cited source${count === 1 ? "" : "s"}` : "";
       },
@@ -237,7 +251,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
   }
 
   // Renders first so only answers that display correctly are saved.
-  function showGuideResult(payload, resolveEntryId: () => string | null) {
+  function showGuideResult(payload: GuidePayload, resolveEntryId: () => string | null) {
     renderGuideResult(payload);
     const entryId = resolveEntryId();
     if (typeof payload.interactionId === "string") {
@@ -252,7 +266,7 @@ import ResponseFeedback from "./ResponseFeedback.astro";
     });
   }
 
-  function openSavedAnswer(entry) {
+  function openSavedAnswer(entry: SavedGuideEntry) {
     if (!(status instanceof HTMLElement) || !(form instanceof HTMLFormElement)) return;
     const submitButton = form.querySelector("button[type='submit']");
     if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
