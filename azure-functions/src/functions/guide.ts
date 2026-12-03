@@ -17,6 +17,17 @@ interface Evidence {
   distance: number;
 }
 
+function safeGuideSourceUrl(value: string): boolean {
+  if (/[\u0000-\u0020\u007f\\]/.test(value)) return false;
+  if (/^\/(?!\/)[a-zA-Z0-9/_#.-]*$/.test(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 function providerEnabled(environment: NodeJS.ProcessEnv): boolean {
   return environment.OPENAI_CALLS_ENABLED === "true"
     && environment.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED === "true";
@@ -75,7 +86,7 @@ async function retrieve(vector: number[]): Promise<Evidence[]> {
   }));
   if (!evidence.length || evidence.some((item) => (
     !item.id || !item.title || !item.source || !item.text
-    || !/^https:\/\//.test(item.source)
+    || !safeGuideSourceUrl(item.source)
     || !Number.isFinite(item.distance) || item.distance < 0 || item.distance >= 1
   ))) throw new Error("Invalid evidence.");
   return evidence;
@@ -221,10 +232,24 @@ export async function guideHandler(
     return jsonResponse(503, { error: "The AI service is not configured." }, headers);
   }
   try {
-    const evidence = await retrieve(await embed(question, key));
+    let vector: number[];
+    try {
+      vector = await embed(question, key);
+    } catch {
+      context.warn("guide.embedding_unavailable");
+      throw new Error("Embedding unavailable.");
+    }
+    let evidence: Evidence[];
+    try {
+      evidence = await retrieve(vector);
+    } catch {
+      context.warn("guide.sql_retrieval_unavailable");
+      throw new Error("SQL retrieval unavailable.");
+    }
     try {
       return jsonResponse(200, await synthesize(question, evidence, key), headers);
     } catch {
+      context.warn("guide.synthesis_unavailable");
       return jsonResponse(
         200,
         evidenceOnly(evidence, "AI synthesis is unavailable. Showing retrieved corpus excerpts only."),
