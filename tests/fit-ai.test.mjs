@@ -240,9 +240,14 @@ test("classification preserves benefits-administration work and genuine preferen
   assert.match(summarizeFit(result).learningTime, /Not estimable/);
 });
 
-test("classification rejects conflicting duplicates, invalid categories and missing passages", () => {
+test("classification normalizes conflicting duplicate categories and rejects invalid shapes", () => {
+  const conflicting = classification();
+  conflicting.items.push({
+    ...conflicting.items[0],
+    category: "Education",
+  });
+  assert.doesNotThrow(() => validateClassification(passagePayload(conflicting), job));
   for (const mutate of [
-    (value) => { value.items.push({ ...value.items[0], category: "Education" }); },
     (value) => { value.items[0].category = "Unknown"; },
     (value) => { value.items[0].importance = "informational"; },
     (value) => { value.items[5].importance = "required"; },

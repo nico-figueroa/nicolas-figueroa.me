@@ -25,7 +25,13 @@ function fakeDatabase() {
     setFail(value) { fail = value; },
     store: createInteractionStore({
       transaction: async (operation) => operation(client),
-      getClient: async () => { throw new Error("unexpected read"); },
+      getClient: async () => ({
+        sql: async (strings, ...values) => {
+          statements.push({ statement: strings.join("?"), values });
+          if (fail) throw new Error("synthetic SQL failure");
+          return [];
+        },
+      }),
     }),
   };
 }

@@ -43,6 +43,6 @@ test("Identity recovery and invite hashes route from the landing page to owner s
     "utf8",
   );
   assert.match(event, /userSignup/);
-  assert.match(event, /userLogin/);
+  assert.doesNotMatch(event, /userLogin/);
   assert.match(event, /roles: \["owner"\]/);
 });

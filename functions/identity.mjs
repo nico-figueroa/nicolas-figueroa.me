@@ -12,5 +12,4 @@ function grantOwnerRole(event) {
 
 export default {
   userSignup: grantOwnerRole,
-  userLogin: grantOwnerRole,
 };

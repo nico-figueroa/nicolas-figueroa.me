@@ -25,3 +25,15 @@ test("the owner role is required and the resolved Identity user is preserved", a
     throw new Error("identity unavailable");
   }), /identity unavailable/);
 });
+
+test("a configured owner email can recover access before the role token refreshes", async () => {
+  const user = { id: "owner-user", email: "Owner@Example.test", roles: [] };
+  assert.deepEqual(await getOwnerIdentity(
+    async () => user,
+    { OWNER_IDENTITY_EMAIL: " owner@example.test " },
+  ), { authenticated: true, user });
+  assert.deepEqual(await getOwnerIdentity(
+    async () => user,
+    { OWNER_IDENTITY_EMAIL: "someone-else@example.test" },
+  ), { authenticated: true, user: null });
+});

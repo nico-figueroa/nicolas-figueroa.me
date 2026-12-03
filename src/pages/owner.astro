@@ -50,6 +50,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
     </form>
 
     <form class="mt-6 max-w-xl space-y-4" data-owner-invite hidden>
+      <input name="username" autocomplete="username" type="hidden" />
       <label class="font-medium" for="owner-invite-password">Choose a password</label>
       <input
         class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
@@ -64,6 +65,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
     </form>
 
     <form class="mt-6 max-w-xl space-y-4" data-owner-recovery hidden>
+      <input name="username" autocomplete="username" type="hidden" />
       <label class="font-medium" for="owner-recovery-password">Set a new password</label>
       <input
         class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"

@@ -712,6 +712,10 @@ span.footer-icon {
 .network-map[data-training="paused"] .network-map-connection {
   animation-play-state: paused;
 }
+.network-map-connection.connection-weight-1 { stroke-width: 1; opacity: 0.35; }
+.network-map-connection.connection-weight-2 { stroke-width: 2; opacity: 0.55; }
+.network-map-connection.connection-weight-3 { stroke-width: 3; opacity: 0.78; }
+.network-map-connection.connection-weight-4 { stroke-width: 4; opacity: 1; }
 
 .network-map-arrow {
   fill: var(--accent);

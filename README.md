@@ -70,6 +70,7 @@ Never put secrets in a `PUBLIC_` variable, commit them, or send them in chat.
 | `OPENAI_CALLS_ENABLED=true` | For OpenAI calls | First required operator opt-in. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED=true` | For OpenAI calls | Attestation that the provider-side limit was separately configured and verified. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED=true` | For Guide adaptation | Attestation that retrieval quality was reviewed. |
+| `OWNER_IDENTITY_EMAIL` | Recovery fallback only | Exact existing owner email. Use temporarily if a recovered Identity session has not yet received the `owner` role. |
 
 `OPENAI_MODEL` and `OPENAI_EMBEDDING_MODEL` are optional overrides. The embedding
 model must remain `text-embedding-3-small` with 1,536 dimensions because that

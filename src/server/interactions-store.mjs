@@ -66,10 +66,23 @@ export function createInteractionStore({
 
   async function recordAggregateEvent(event, now = new Date()) {
     const validated = validateAggregateEvent(event);
-    await transaction((client) => updateAggregate(client, {
-      ...validated,
-      date: utcDate(now),
-    }));
+    const database = await getClient();
+    await database.sql`
+      INSERT INTO daily_aggregate
+        (aggregate_date, metric, module, page_key, total, updated_at)
+       VALUES (
+         ${utcDate(now)},
+         ${validated.metric},
+         ${validated.module},
+         ${validated.pageKey},
+         1,
+         now()
+       )
+       ON CONFLICT (aggregate_date, metric, module, page_key)
+       DO UPDATE SET
+         total = daily_aggregate.total + 1,
+         updated_at = now()
+    `;
   }
 
   async function consumeInteractionVote(

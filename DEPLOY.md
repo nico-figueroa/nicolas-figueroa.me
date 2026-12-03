@@ -56,6 +56,7 @@ Set these only where needed:
 | `OPENAI_CALLS_ENABLED` | Functions | Set to `true` only after enabling provider calls. |
 | `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED` | Functions | Set to `true` only after separately verifying the account-side limit. |
 | `GUIDE_ADAPTATION_QUALITY_VERIFIED` | Functions | Set to `true` after reviewing retrieval quality for the deployed corpus. |
+| `OWNER_IDENTITY_EMAIL` | Functions | Optional exact owner email fallback for recovering an existing Identity account before its role-bearing token refreshes. |
 
 Do not set the former Azure, Brevo, owner password, or owner session variables.
 Rotate or revoke any obsolete credentials that were previously stored locally

@@ -222,7 +222,18 @@ export function validateClassification(payload, jobDescription) {
       const previous = unique.get(canonical);
       const reason = string(item.reason);
       if (previous) {
-        if (previous.category !== category) invalid("conflicting_requirement_category");
+        // Repeated wording may be classified differently across adjacent job
+        // passages. Keep the assessable classification when present, but never
+        // make one inconsistent duplicate reject the entire submission.
+        if (previous.category !== category) {
+          const previousAssessable = requirementCategories.includes(previous.category);
+          const currentAssessable = requirementCategories.includes(category);
+          if (!previousAssessable && currentAssessable) {
+            previous.category = category;
+            previous.importance = importance;
+            previous.reason = reason;
+          }
+        }
         previous.sourceText = [...new Set([previous.sourceText, sourceText])].join("\n");
         if (importance === "required") previous.importance = "required";
       } else {

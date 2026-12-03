@@ -20,6 +20,8 @@ test("network geometry is stylesheet-owned for the production Content Security P
   const config = await readFile(new URL("../astro.config.mjs", import.meta.url), "utf8");
   assert.match(config, /assetsInlineLimit: 0/);
   assert.doesNotMatch(component, /\sstyle=/);
+  assert.doesNotMatch(component, /\.style\./);
+  assert.match(component, /connection-weight-\$\{bucket\}/);
   assert.match(component, /data-layer-index=\{index\}/);
   assert.match(component, /data-node-y=\{node\.y\}/);
   assert.match(component, /data-node-index=\{nodeIndex\}/);
