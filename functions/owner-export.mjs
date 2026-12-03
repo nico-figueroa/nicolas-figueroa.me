@@ -1,6 +1,5 @@
 import { getInteractionDashboardData } from "../src/server/interactions-store.mjs";
-import { validateOwnerSession } from "../src/server/owner-store.mjs";
-import { ownerSessionFromRequest } from "../src/server/owner-auth.mjs";
+import { getOwnerIdentity } from "../src/server/owner-identity.mjs";
 import { jsonResponse } from "../src/server/http.mjs";
 
 const fields = {
@@ -9,10 +8,10 @@ const fields = {
   behaviorChanges: ["Module", "ChangeKind", "SettingKey", "PreviousValue", "NewValue", "ChangedAt"],
 };
 
-export async function handleOwnerExport(request, store = {
-  validateSession: validateOwnerSession,
-  getData: () => getInteractionDashboardData({ exportAll: true }),
-}, env = process.env) {
+export async function handleOwnerExport(request, {
+  getData = () => getInteractionDashboardData({ exportAll: true }),
+  resolveUser,
+} = {}) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
   }
@@ -23,13 +22,15 @@ export async function handleOwnerExport(request, store = {
   } catch {
     return jsonResponse({ error: "Request origin was rejected." }, 403);
   }
-  const tokenHash = ownerSessionFromRequest(request, env);
-  if (!tokenHash) return jsonResponse({ error: "Owner authentication is required." }, 401);
   try {
-    if (!await store.validateSession(tokenHash, new Date())) {
+    const identity = await getOwnerIdentity(resolveUser);
+    if (!identity.authenticated) {
       return jsonResponse({ error: "Owner authentication is required." }, 401);
     }
-    const data = await store.getData();
+    if (!identity.user) {
+      return jsonResponse({ error: "The signed-in account is not authorized as an owner." }, 403);
+    }
+    const data = await getData();
     const result = Object.fromEntries(Object.entries(fields).map(([key, allowed]) => [
       key,
       (data[key] || []).map((row) => Object.fromEntries(

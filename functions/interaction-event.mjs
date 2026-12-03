@@ -5,18 +5,13 @@ import {
   requestIdentifier,
 } from "../src/server/http.mjs";
 import {
+  recordAggregateEvent,
   validateAggregateEvent,
 } from "../src/server/interactions-store.mjs";
-import { postAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const EVENT_FIELDS = "metric,module,pageKey";
 
-async function recordAggregateEventViaAzure(event, request) {
-  const origin = new URL(request.url).origin;
-  await postAzureFunction("api/interaction/event", event, origin);
-}
-
-export async function handleInteractionEvent(request, context = {}, recordEvent = recordAggregateEventViaAzure) {
+export async function handleInteractionEvent(request, context = {}, recordEvent = recordAggregateEvent) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
   }

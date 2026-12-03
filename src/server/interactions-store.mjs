@@ -1,4 +1,4 @@
-import { getSqlPool, sql } from "./sql.mjs";
+import { getDatabaseClient, withDatabaseTransaction } from "./sql.mjs";
 import { guideAdaptationQualityConfigured } from "./guide-adaptation.mjs";
 
 const EVENT_MODULES = new Set(["site", "guide", "fit", "resume"]);
@@ -48,86 +48,54 @@ export function validateAggregateEvent(event) {
 }
 
 export function createInteractionStore({
-  getPool = getSqlPool,
-  driver = sql,
+  getClient = getDatabaseClient,
+  transaction = (operation) => withDatabaseTransaction(operation, { getClient }),
 } = {}) {
-  async function updateAggregate(transaction, { metric, module, pageKey, date }) {
-    const request = new driver.Request(transaction);
-    request.input("aggregateDate", driver.Date, date);
-    request.input("metric", driver.VarChar(40), metric);
-    request.input("module", driver.VarChar(12), module);
-    request.input("pageKey", driver.VarChar(64), pageKey);
-    await request.query(`
-    UPDATE dbo.DailyAggregate WITH (UPDLOCK, SERIALIZABLE)
-       SET Total = Total + 1,
-           UpdatedAt = SYSUTCDATETIME()
-     WHERE AggregateDate = @aggregateDate
-       AND Metric = @metric
-       AND Module = @module
-       AND PageKey = @pageKey;
-    IF @@ROWCOUNT = 0
-      INSERT INTO dbo.DailyAggregate
-        (AggregateDate, Metric, Module, PageKey, Total, UpdatedAt)
-      VALUES
-        (@aggregateDate, @metric, @module, @pageKey, 1, SYSUTCDATETIME());
-    `);
-  }
-
-  async function runSerializable(operation) {
-    const pool = await getPool();
-    const transaction = new driver.Transaction(pool);
-    await transaction.begin(driver.ISOLATION_LEVEL.SERIALIZABLE);
-    try {
-      const result = await operation(transaction);
-      await transaction.commit();
-      return result;
-    } catch (error) {
-      await transaction.rollback().catch(() => {});
-      throw error;
-    }
+  async function updateAggregate(client, { metric, module, pageKey, date }) {
+    await client.query(
+      `INSERT INTO daily_aggregate
+        (aggregate_date, metric, module, page_key, total, updated_at)
+       VALUES ($1, $2, $3, $4, 1, now())
+       ON CONFLICT (aggregate_date, metric, module, page_key)
+       DO UPDATE SET
+         total = daily_aggregate.total + 1,
+         updated_at = now()`,
+      [date, metric, module, pageKey],
+    );
   }
 
   async function recordAggregateEvent(event, now = new Date()) {
     const validated = validateAggregateEvent(event);
-    await runSerializable((transaction) => updateAggregate(transaction, {
+    await transaction((client) => updateAggregate(client, {
       ...validated,
       date: utcDate(now),
     }));
   }
 
-  async function consumeInteractionVote({ module, interactionId, vote, adaptation }, now = new Date()) {
+  async function consumeInteractionVote(
+    { module, interactionId, vote, adaptation },
+    now = new Date(),
+  ) {
     if (!["guide", "fit"].includes(module) || !["up", "down"].includes(vote)) {
       throw new TypeError("Unsupported feedback record.");
     }
 
-    return runSerializable(async (transaction) => {
+    return transaction(async (client) => {
       if (adaptation) {
-        // Serialize feedback with window evaluation and owner controls, so
-        // promotion cannot observe a partially committed vote.
-        const policyLock = await new driver.Request(transaction).query(`
-          SELECT Id FROM dbo.GuideAdaptation WITH (UPDLOCK, HOLDLOCK) WHERE Id = 1;
-        `);
-        if (!policyLock.recordset.length) throw new Error("Guide policy is unavailable.");
+        const policyLock = await client.query(
+          "SELECT id FROM guide_adaptation WHERE id = 1 FOR UPDATE",
+        );
+        if (policyLock.rows.length !== 1) throw new Error("Guide policy is unavailable.");
       }
-      const existing = new driver.Request(transaction);
-      existing.input("module", driver.VarChar(8), module);
-      existing.input("responseId", driver.UniqueIdentifier, interactionId);
-      const priorVote = await existing.query(`
-      SELECT TOP (1) 1 AS Existing
-        FROM dbo.FeedbackVote WITH (UPDLOCK, SERIALIZABLE)
-       WHERE Module = @module
-         AND ResponseId = @responseId;
-      `);
-      if (priorVote.recordset.length) return false;
+      const inserted = await client.query(
+        `INSERT INTO feedback_vote (module, response_id, vote, created_at)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (module, response_id) DO NOTHING
+         RETURNING vote_id`,
+        [module, interactionId, vote, now],
+      );
+      if (inserted.rows.length === 0) return false;
 
-      const insert = new driver.Request(transaction);
-      insert.input("module", driver.VarChar(8), module);
-      insert.input("responseId", driver.UniqueIdentifier, interactionId);
-      insert.input("vote", driver.VarChar(4), vote);
-      await insert.query(`
-      INSERT INTO dbo.FeedbackVote (Module, ResponseId, Vote, CreatedAt)
-      VALUES (@module, @responseId, @vote, SYSUTCDATETIME());
-      `);
       if (adaptation) {
         if (module !== "guide" || !["B", "C"].includes(adaptation.arm)
           || ![0, 1].includes(adaptation.half)
@@ -135,19 +103,21 @@ export function createInteractionStore({
           || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(adaptation.experimentId || "")) {
           throw new TypeError("Invalid experiment metadata.");
         }
-        const variant = new driver.Request(transaction);
-        variant.input("module", driver.VarChar(8), module);
-        variant.input("responseId", driver.UniqueIdentifier, interactionId);
-        variant.input("experimentId", driver.UniqueIdentifier, adaptation.experimentId);
-        variant.input("arm", driver.Char(1), adaptation.arm);
-        variant.input("half", driver.TinyInt, adaptation.half);
-        variant.input("version", driver.Int, adaptation.policyVersion);
-        await variant.query(`
-          INSERT INTO dbo.GuideVoteVariant (Module, ResponseId, ExperimentId, Arm, Half, PolicyVersion)
-          VALUES (@module, @responseId, @experimentId, @arm, @half, @version);
-        `);
+        await client.query(
+          `INSERT INTO guide_vote_variant
+            (module, response_id, experiment_id, arm, half, policy_version)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [
+            module,
+            interactionId,
+            adaptation.experimentId,
+            adaptation.arm,
+            adaptation.half,
+            adaptation.policyVersion,
+          ],
+        );
       }
-      await updateAggregate(transaction, {
+      await updateAggregate(client, {
         metric: vote === "up" ? "feedback_up" : "feedback_down",
         module,
         pageKey: "",
@@ -158,54 +128,78 @@ export function createInteractionStore({
   }
 
   async function getInteractionDashboardData({ exportAll = false } = {}) {
-    const pool = await getPool();
-    const request = pool.request();
-    const result = await request.query(`
-    SELECT AggregateDate, Metric, Module, PageKey, Total
-      FROM dbo.DailyAggregate
-     WHERE AggregateDate >= DATEADD(month, -12, CONVERT(date, SYSUTCDATETIME()))
-     ORDER BY AggregateDate DESC, Module, Metric, PageKey;
-
-    SELECT Module, Vote, COUNT_BIG(*) AS Total
-      FROM dbo.FeedbackVote
-     WHERE CreatedAt >= DATEADD(day, -90, SYSUTCDATETIME())
-     GROUP BY Module, Vote
-     ORDER BY Module, Vote;
-
-    SELECT ${exportAll ? "" : "TOP (100) "}Module, ChangeKind, SettingKey, PreviousValue, NewValue, ChangedAt
-      FROM dbo.BehaviorChange
-     WHERE ChangedAt >= DATEADD(month, -12, SYSUTCDATETIME())
-     ORDER BY ChangedAt DESC;
-
-    SELECT modules.Module,
-           COALESCE((
-             SELECT TOP (1) changeLog.NewValue
-               FROM dbo.BehaviorChange AS changeLog
-              WHERE changeLog.Module = modules.Module
-                AND changeLog.SettingKey = 'adaptation_enabled'
-              ORDER BY changeLog.ChangedAt DESC, changeLog.ChangeId DESC
-           ), 'disabled') AS AdaptationStatus
-      FROM (VALUES ('guide'), ('fit')) AS modules(Module);
-    `);
-    let guidePolicy = null;
-    if (!exportAll) {
-      try {
-        const policyResult = await pool.request().query(`
-          SELECT Enabled, ActiveLimit, PolicyVersion, ExperimentStart,
-                 CONVERT(varchar(20), CorpusGeneration) AS CorpusGeneration
-            FROM dbo.GuideAdaptation WHERE Id = 1;
-        `);
-        guidePolicy = policyResult.recordset[0] || null;
-      } catch {
-        // The dashboard can still show retained aggregates if policy storage
-        // is missing; the Guide itself fails back to the baseline.
-      }
-    }
+    const database = await getClient();
+    const behaviorChangesQuery = exportAll
+      ? database.sql`
+          SELECT module AS "Module",
+                 change_kind AS "ChangeKind",
+                 setting_key AS "SettingKey",
+                 previous_value AS "PreviousValue",
+                 new_value AS "NewValue",
+                 changed_at AS "ChangedAt"
+            FROM behavior_change
+           WHERE changed_at >= now() - interval '12 months'
+           ORDER BY changed_at DESC, change_id DESC
+        `
+      : database.sql`
+          SELECT module AS "Module",
+                 change_kind AS "ChangeKind",
+                 setting_key AS "SettingKey",
+                 previous_value AS "PreviousValue",
+                 new_value AS "NewValue",
+                 changed_at AS "ChangedAt"
+            FROM behavior_change
+           WHERE changed_at >= now() - interval '12 months'
+           ORDER BY changed_at DESC, change_id DESC
+           LIMIT 100
+        `;
+    const [aggregates, feedback, behaviorChanges, adaptationStatus, policy] = await Promise.all([
+      database.sql`
+        SELECT aggregate_date::text AS "AggregateDate",
+               metric AS "Metric",
+               module AS "Module",
+               page_key AS "PageKey",
+               total::text AS "Total"
+          FROM daily_aggregate
+         WHERE aggregate_date >= (current_date - interval '12 months')::date
+         ORDER BY aggregate_date DESC, module, metric, page_key
+      `,
+      database.sql`
+        SELECT module AS "Module", vote AS "Vote", count(*)::text AS "Total"
+          FROM feedback_vote
+         WHERE created_at >= now() - interval '90 days'
+         GROUP BY module, vote
+         ORDER BY module, vote
+      `,
+      behaviorChangesQuery,
+      database.sql`
+        SELECT module AS "Module",
+               COALESCE((
+                 SELECT new_value
+                   FROM behavior_change AS log
+                  WHERE log.module = modules.module
+                    AND log.setting_key = 'adaptation_enabled'
+                  ORDER BY log.changed_at DESC, log.change_id DESC
+                  LIMIT 1
+               ), 'disabled') AS "AdaptationStatus"
+          FROM (VALUES ('guide'), ('fit')) AS modules(module)
+      `,
+      database.sql`
+        SELECT enabled AS "Enabled",
+               active_limit AS "ActiveLimit",
+               policy_version AS "PolicyVersion",
+               experiment_start AS "ExperimentStart",
+               corpus_generation::text AS "CorpusGeneration"
+          FROM guide_adaptation
+         WHERE id = 1
+      `,
+    ]);
+    const guidePolicy = policy[0] || null;
     return {
-      aggregates: result.recordsets[0],
-      feedback: result.recordsets[1],
-      behaviorChanges: result.recordsets[2],
-      adaptationStatus: result.recordsets[3].map((item) => item.Module === "guide" && !exportAll
+      aggregates,
+      feedback,
+      behaviorChanges,
+      adaptationStatus: adaptationStatus.map((item) => item.Module === "guide" && !exportAll
         ? { ...item, AdaptationStatus: guidePolicy
           ? (guidePolicy.Enabled ? "enabled" : "disabled") : "unavailable" }
         : item),

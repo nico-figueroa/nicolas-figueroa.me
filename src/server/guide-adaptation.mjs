@@ -1,16 +1,14 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { ADAPTATION_POLICY, evaluateAdaptationPromotion } from "./adaptation-policy.mjs";
 import { guideProvenanceValid } from "./guide-sql.mjs";
-import { getSqlPool, sql } from "./sql.mjs";
+import { getDatabaseClient, withDatabaseTransaction } from "./sql.mjs";
 import { RESPONSE_ID_TTL_SECONDS } from "./interactions.mjs";
 
-const DAY = 86_400_000; // Number of milliseconds in a day
-const WINDOW = ADAPTATION_POLICY.windowDays * DAY; // Duration of the adaptation policy window in milliseconds
-const BASELINE = 5; // Baseline arm identifier or value
-const CANDIDATE = 3; // Candidate arm identifier or value
+const DAY = 86_400_000;
+const WINDOW = ADAPTATION_POLICY.windowDays * DAY;
+const BASELINE = 5;
+const CANDIDATE = 3;
 
-// An operator attests that the fixed candidate passed a reviewed retrieval
-// evaluation. This flag is not evidence that SQL or the provider was tested.
 export function guideAdaptationQualityConfigured(env = process.env) {
   return env.GUIDE_ADAPTATION_QUALITY_VERIFIED === "true";
 }
@@ -22,7 +20,6 @@ function emptyArm() {
   ] };
 }
 
-// Constructs an empty arm structure with response and vote counts initialized to zero
 export function experimentEvidence(responseRows, voteRows, state, now, quality) {
   const arms = { B: emptyArm(), C: emptyArm() };
   for (const row of responseRows) {
@@ -56,57 +53,41 @@ export function experimentEvidence(responseRows, voteRows, state, now, quality) 
   };
 }
 
-// Creates a guide adaptation store with transaction management and state handling
 export function createGuideAdaptationStore({
-  getPool = getSqlPool,
-  driver = sql,
+  getClient = getDatabaseClient,
+  transaction = (operation) => withDatabaseTransaction(operation, { getClient }),
   qualityConfigured = guideAdaptationQualityConfigured,
   chooseArm = () => randomInt(2) === 0 ? "B" : "C",
   newExperimentId = randomUUID,
 } = {}) {
-  async function transaction(operation, { retryDeadlock = false } = {}) {
+  async function retryableTransaction(operation, { retrySerialization = false } = {}) {
     for (let attempt = 0; ; attempt += 1) {
-      const tx = new driver.Transaction(await getPool());
-      await tx.begin(driver.ISOLATION_LEVEL.SERIALIZABLE);
-      let result;
       try {
-        result = await operation(tx);
+        return await transaction(operation);
       } catch (error) {
-        const deadlock = error?.code === "EREQUEST" && error.number === 1205;
-        try {
-          await tx.rollback();
-        } catch (rollbackError) {
-          // A deadlock victim may already have been rolled back by the driver.
-          if (deadlock && !["EABORT", "ENOTBEGUN"].includes(rollbackError?.code)) {
-            throw new AggregateError([error, rollbackError], "Deadlock rollback failed.");
-          }
+        if (retrySerialization && attempt < 2 && ["40P01", "40001"].includes(error?.code)) {
+          continue;
         }
-        // SQL Server rolls back a 1205 victim. Retry only operations whose
-        // effects are confined to this transaction, never an uncertain commit.
-        if (retryDeadlock && attempt < 2 && deadlock) continue;
         throw error;
       }
-      try {
-        await tx.commit();
-      } catch (error) {
-        await tx.rollback().catch(() => {});
-        throw error;
-      }
-      return result;
     }
   }
 
-  async function stateForUpdate(tx, { allowMissing = false } = {}) {
-    // Every policy transition locks the same singleton row until commit.
-    const result = await new driver.Request(tx).query(`
-      SELECT Enabled, ActiveLimit, PolicyVersion, ExperimentId, ExperimentStart, LastPromotionAt,
-             CONVERT(varchar(20), CorpusGeneration) AS CorpusGeneration
-        FROM dbo.GuideAdaptation WITH (UPDLOCK, HOLDLOCK) WHERE Id = 1;
-    `);
-    const state = result.recordset[0];
+  async function stateForUpdate(client, { allowMissing = false } = {}) {
+    const result = await client.query(
+      `SELECT enabled AS "Enabled",
+              active_limit AS "ActiveLimit",
+              policy_version AS "PolicyVersion",
+              experiment_id::text AS "ExperimentId",
+              experiment_start AS "ExperimentStart",
+              last_promotion_at AS "LastPromotionAt",
+              corpus_generation::text AS "CorpusGeneration"
+         FROM guide_adaptation
+        WHERE id = 1
+        FOR UPDATE`,
+    );
+    const state = result.rows[0];
     if (!state && allowMissing) return null;
-    // Disabled means baseline without a window; enabled baseline requires a
-    // window, while a promoted candidate cannot have an active experiment.
     if (!state || ![0, 1, false, true].includes(state.Enabled)
       || ![BASELINE, CANDIDATE].includes(state.ActiveLimit)
       || !Number.isSafeInteger(state.PolicyVersion) || state.PolicyVersion < 1
@@ -122,52 +103,72 @@ export function createGuideAdaptationStore({
     return state;
   }
 
-  async function audit(tx, kind, key, previous, next, now) {
-    const request = new driver.Request(tx);
-    request.input("kind", driver.VarChar(12), kind);
-    request.input("key", driver.VarChar(48), key);
-    request.input("previous", driver.VarChar(48), previous);
-    request.input("next", driver.VarChar(48), next);
-    request.input("now", driver.DateTime2(0), now);
-    await request.query(`
-      INSERT INTO dbo.BehaviorChange
-        (Module, ChangeKind, SettingKey, PreviousValue, NewValue, ChangedAt)
-      VALUES ('guide', @kind, @key, @previous, @next, @now);
-    `);
+  async function audit(client, kind, key, previous, next, now) {
+    await client.query(
+      `INSERT INTO behavior_change
+        (module, change_kind, setting_key, previous_value, new_value, changed_at)
+       VALUES ('guide', $1, $2, $3, $4, $5)`,
+      [kind, key, previous, next, now],
+    );
   }
 
-  async function startWindow(tx, now) {
-    const request = new driver.Request(tx);
-    request.input("experimentId", driver.UniqueIdentifier, newExperimentId());
-    request.input("now", driver.DateTime2(0), now);
-    await request.query(`
-      UPDATE dbo.GuideAdaptation SET ExperimentId = @experimentId, ExperimentStart = @now,
-        PolicyVersion = PolicyVersion + 1 WHERE Id = 1;
-    `);
+  async function startWindow(client, now) {
+    await client.query(
+      `UPDATE guide_adaptation
+          SET experiment_id = $1,
+              experiment_start = $2,
+              policy_version = policy_version + 1
+        WHERE id = 1`,
+      [newExperimentId(), now],
+    );
   }
 
-  async function evaluateWindow(tx, state, now) {
-    // Caller holds the policy lock, serializing vote writes and owner controls.
-    const request = new driver.Request(tx);
-    request.input("experimentId", driver.UniqueIdentifier, state.ExperimentId);
-    request.input("version", driver.Int, state.PolicyVersion);
-    const result = await request.query(`
-      SELECT Arm, Half, Responses FROM dbo.GuideExperimentTotals WHERE ExperimentId = @experimentId;
-      SELECT v.Arm, v.Half, f.Vote, COUNT_BIG(*) AS Total
-        FROM dbo.GuideVoteVariant AS v
-        JOIN dbo.FeedbackVote AS f ON f.Module = v.Module AND f.ResponseId = v.ResponseId
-       WHERE v.ExperimentId = @experimentId AND v.PolicyVersion = @version
-       GROUP BY v.Arm, v.Half, f.Vote;
-      SELECT ContentId, Title, SourceUri, ChunkText, ContentSha256,
-             SourceRevision, EmbeddingModel, EmbeddingDimension
-        FROM dbo.GuideVectorContent;
-    `);
-    const evidence = experimentEvidence(result.recordsets[0], result.recordsets[1], state, now, {
-      boundedCandidate: true,
-      factsUnchanged: true,
-      provenanceValid: guideProvenanceValid(result.recordsets[2]),
-      retrievalQualityPassed: qualityConfigured(),
-    });
+  async function evaluateWindow(client, state, now) {
+    const [responses, votes, corpus] = await Promise.all([
+      client.query(
+        `SELECT arm AS "Arm", half AS "Half", responses::text AS "Responses"
+           FROM guide_experiment_totals
+          WHERE experiment_id = $1`,
+        [state.ExperimentId],
+      ),
+      client.query(
+        `SELECT variant.arm AS "Arm",
+                variant.half AS "Half",
+                feedback.vote AS "Vote",
+                count(*)::text AS "Total"
+           FROM guide_vote_variant AS variant
+           JOIN feedback_vote AS feedback
+             ON feedback.module = variant.module
+            AND feedback.response_id = variant.response_id
+          WHERE variant.experiment_id = $1
+            AND variant.policy_version = $2
+          GROUP BY variant.arm, variant.half, feedback.vote`,
+        [state.ExperimentId, state.PolicyVersion],
+      ),
+      client.query(
+        `SELECT content_id AS "ContentId",
+                title AS "Title",
+                source_uri AS "SourceUri",
+                chunk_text AS "ChunkText",
+                content_sha256 AS "ContentSha256",
+                source_revision AS "SourceRevision",
+                embedding_model AS "EmbeddingModel",
+                embedding_dimension AS "EmbeddingDimension"
+           FROM guide_vector_content`,
+      ),
+    ]);
+    const evidence = experimentEvidence(
+      responses.rows,
+      votes.rows,
+      state,
+      now,
+      {
+        boundedCandidate: true,
+        factsUnchanged: true,
+        provenanceValid: guideProvenanceValid(corpus.rows),
+        retrievalQualityPassed: qualityConfigured(),
+      },
+    );
     return { evidence, gate: evaluateAdaptationPromotion(evidence) };
   }
 
@@ -178,10 +179,10 @@ export function createGuideAdaptationStore({
   }
 
   async function evaluation(now = new Date()) {
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (!windowComplete(state, now)) return { status: "not_ready" };
-      const result = await evaluateWindow(tx, state, now);
+      const result = await evaluateWindow(client, state, now);
       return {
         status: result.gate.eligible ? "pending" : "ineligible",
         experimentId: state.ExperimentId,
@@ -190,46 +191,46 @@ export function createGuideAdaptationStore({
         proposedLimit: CANDIDATE,
         ...result,
       };
-    }, { retryDeadlock: true });
+    }, { retrySerialization: true });
   }
 
   async function approve(experimentId, policyVersion, now = new Date()) {
     if (!qualityConfigured() || typeof experimentId !== "string"
       || !Number.isSafeInteger(policyVersion) || policyVersion < 1) return false;
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (!windowComplete(state, now) || state.ExperimentId !== experimentId
         || state.PolicyVersion !== policyVersion) return false;
-      const result = await evaluateWindow(tx, state, now);
+      const result = await evaluateWindow(client, state, now);
       if (!result.gate.eligible) return false;
-      const update = new driver.Request(tx);
-      update.input("now", driver.DateTime2(0), now);
-      await update.query(`
-        UPDATE dbo.GuideAdaptation SET ActiveLimit = 3, ExperimentId = NULL,
-          ExperimentStart = NULL, LastPromotionAt = @now, PolicyVersion = PolicyVersion + 1
-         WHERE Id = 1;
-      `);
-      await audit(tx, "promote", "guide_evidence_limit", "5", "3", now);
+      await client.query(
+        `UPDATE guide_adaptation
+            SET active_limit = 3,
+                experiment_id = NULL,
+                experiment_start = NULL,
+                last_promotion_at = $1,
+                policy_version = policy_version + 1
+          WHERE id = 1`,
+        [now],
+      );
+      await audit(client, "promote", "guide_evidence_limit", "5", "3", now);
       return true;
-    }, { retryDeadlock: true });
+    }, { retrySerialization: true });
   }
 
   async function select(now = new Date()) {
     if (!qualityConfigured()) return { limit: BASELINE };
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (!state.Enabled) return { limit: BASELINE };
-      if (state.ActiveLimit === CANDIDATE) return { limit: CANDIDATE, policyVersion: state.PolicyVersion };
+      if (state.ActiveLimit === CANDIDATE) return {
+        limit: CANDIDATE,
+        policyVersion: state.PolicyVersion,
+      };
       if (!state.ExperimentId) throw new Error("Experiment is unavailable.");
       const start = new Date(state.ExperimentStart).getTime();
       const elapsed = now.getTime() - start;
-      if (elapsed < 0) return { limit: BASELINE };
-      // Allow issued feedback tokens to expire before evaluating the window.
-      if (elapsed >= WINDOW + RESPONSE_ID_TTL_SECONDS * 1_000) {
-        // Evaluation alone never changes policy; wait for explicit owner approval.
-        return { limit: BASELINE };
-      }
-      if (elapsed >= WINDOW) return { limit: BASELINE };
+      if (elapsed < 0 || elapsed >= WINDOW) return { limit: BASELINE };
       const arm = chooseArm();
       if (!["B", "C"].includes(arm)) throw new Error("Invalid experiment arm.");
       return {
@@ -247,10 +248,8 @@ export function createGuideAdaptationStore({
   async function confirm(selection, now = new Date()) {
     if (!selection.adaptation && selection.limit === BASELINE) return true;
     if (!qualityConfigured()) return false;
-    return transaction(async (tx) => {
-      // Recheck the version under lock before counting or serving a selection:
-      // owner controls or promotion may have changed it during retrieval.
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (!state.Enabled) return false;
       if (!selection.adaptation) {
         return selection.limit === CANDIDATE && state.ActiveLimit === CANDIDATE
@@ -263,64 +262,70 @@ export function createGuideAdaptationStore({
         || state.ExperimentId !== experimentId || elapsed < 0 || elapsed >= WINDOW
         || !["B", "C"].includes(arm) || ![0, 1].includes(half)
         || selection.limit !== (arm === "B" ? BASELINE : CANDIDATE)) return false;
-      const update = new driver.Request(tx);
-      update.input("experimentId", driver.UniqueIdentifier, experimentId);
-      update.input("arm", driver.Char(1), arm);
-      update.input("half", driver.TinyInt, half);
-      update.input("start", driver.DateTime2(0), new Date(start));
-      await update.query(`
-        UPDATE dbo.GuideExperimentTotals WITH (UPDLOCK, SERIALIZABLE)
-           SET Responses = Responses + 1
-         WHERE ExperimentId = @experimentId AND Arm = @arm AND Half = @half;
-        IF @@ROWCOUNT = 0
-          INSERT INTO dbo.GuideExperimentTotals (ExperimentId, Arm, Half, Responses, ExperimentStart)
-          VALUES (@experimentId, @arm, @half, 1, @start);
-      `);
+      await client.query(
+        `INSERT INTO guide_experiment_totals
+          (experiment_id, arm, half, responses, experiment_start)
+         VALUES ($1, $2, $3, 1, $4)
+         ON CONFLICT (experiment_id, arm, half)
+         DO UPDATE SET responses = guide_experiment_totals.responses + 1`,
+        [experimentId, arm, half, new Date(start)],
+      );
       return true;
     });
   }
 
   async function enable(generation, now = new Date()) {
     if (!qualityConfigured() || !/^(0|[1-9][0-9]{0,18})$/.test(generation || "")) return false;
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (state.Enabled || state.ActiveLimit !== BASELINE || state.CorpusGeneration !== generation) return false;
-      const corpus = await new driver.Request(tx).query(`
-        SELECT ContentId, Title, SourceUri, ChunkText, ContentSha256,
-               SourceRevision, EmbeddingModel, EmbeddingDimension
-          FROM dbo.GuideVectorContent;
-      `);
-      if (!guideProvenanceValid(corpus.recordset)) return false;
-      await startWindow(tx, now);
-      await new driver.Request(tx).query("UPDATE dbo.GuideAdaptation SET Enabled = 1 WHERE Id = 1;");
-      await audit(tx, "enable", "adaptation_enabled", "disabled", "enabled", now);
+      const corpus = await client.query(
+        `SELECT content_id AS "ContentId",
+                title AS "Title",
+                source_uri AS "SourceUri",
+                chunk_text AS "ChunkText",
+                content_sha256 AS "ContentSha256",
+                source_revision AS "SourceRevision",
+                embedding_model AS "EmbeddingModel",
+                embedding_dimension AS "EmbeddingDimension"
+           FROM guide_vector_content`,
+      );
+      if (!guideProvenanceValid(corpus.rows)) return false;
+      await startWindow(client, now);
+      await client.query("UPDATE guide_adaptation SET enabled = true WHERE id = 1");
+      await audit(client, "enable", "adaptation_enabled", "disabled", "enabled", now);
       return true;
-    }, { retryDeadlock: true });
+    }, { retrySerialization: true });
   }
 
   async function disable(now = new Date()) {
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx, { allowMissing: true });
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client, { allowMissing: true });
       if (!state || !state.Enabled) return false;
-      await new driver.Request(tx).query(`
-        UPDATE dbo.GuideAdaptation SET Enabled = 0, ActiveLimit = 5, ExperimentId = NULL,
-          ExperimentStart = NULL, PolicyVersion = PolicyVersion + 1 WHERE Id = 1;
-      `);
+      await client.query(
+        `UPDATE guide_adaptation
+            SET enabled = false,
+                active_limit = 5,
+                experiment_id = NULL,
+                experiment_start = NULL,
+                policy_version = policy_version + 1
+          WHERE id = 1`,
+      );
       if (state.ActiveLimit !== BASELINE) {
-        await audit(tx, "revert", "guide_evidence_limit", String(state.ActiveLimit), "5", now);
+        await audit(client, "revert", "guide_evidence_limit", String(state.ActiveLimit), "5", now);
       }
-      await audit(tx, "disable", "adaptation_enabled", "enabled", "disabled", now);
+      await audit(client, "disable", "adaptation_enabled", "enabled", "disabled", now);
       return true;
     });
   }
 
   async function revert(now = new Date()) {
-    return transaction(async (tx) => {
-      const state = await stateForUpdate(tx);
+    return retryableTransaction(async (client) => {
+      const state = await stateForUpdate(client);
       if (state.ActiveLimit !== CANDIDATE) return false;
-      await startWindow(tx, now);
-      await new driver.Request(tx).query("UPDATE dbo.GuideAdaptation SET ActiveLimit = 5 WHERE Id = 1;");
-      await audit(tx, "revert", "guide_evidence_limit", "3", "5", now);
+      await startWindow(client, now);
+      await client.query("UPDATE guide_adaptation SET active_limit = 5 WHERE id = 1");
+      await audit(client, "revert", "guide_evidence_limit", "3", "5", now);
       return true;
     });
   }

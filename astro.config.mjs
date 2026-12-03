@@ -6,7 +6,6 @@ import { handleGuide } from "./functions/ai-guide.mjs";
 import { handleFitAnalysis } from "./functions/check-nicos-fit.mjs";
 import interactionFeedbackHandler from "./functions/interaction-feedback.mjs";
 import { handleInteractionEvent } from "./functions/interaction-event.mjs";
-import { handleOwnerAuth } from "./functions/owner-auth.mjs";
 import ownerDashboardHandler from "./functions/owner-dashboard.mjs";
 import ownerControlHandler from "./functions/owner-control.mjs";
 import ownerExportHandler from "./functions/owner-export.mjs";
@@ -19,7 +18,6 @@ function localNetlifyFunctions() {
     ["/.netlify/functions/check-nicos-fit", handleFitAnalysis],
     ["/.netlify/functions/interaction-feedback", interactionFeedbackHandler],
     ["/.netlify/functions/interaction-event", handleInteractionEvent],
-    ["/.netlify/functions/owner-auth", handleOwnerAuth],
     ["/.netlify/functions/owner-dashboard", ownerDashboardHandler],
     ["/.netlify/functions/owner-control", ownerControlHandler],
     ["/.netlify/functions/owner-export", ownerExportHandler],

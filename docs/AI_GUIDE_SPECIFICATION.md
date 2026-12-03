@@ -2,13 +2,13 @@
 
 > **Specification status:** The sections below are historical product/design
 > material, not proof that each proposed behavior is implemented. Current code
-> uses Azure SQL exact vector retrieval and may use OpenAI to synthesize an
+> uses Netlify Database exact vector retrieval and may use OpenAI to synthesize an
 > answer from retrieved evidence. Citation checks match exact quote text but do
 > not semantically verify support. Generation failure returns evidence-only
 > excerpts; retrieval/configuration failure returns Resume, Projects, and
 > Experience links. There is no local RAG fallback. See
 > [implemented design](./ARCHITECTURE.md) and
-> [current SQL status](./INTERACTIONS_AND_AZURE_SQL.md).
+> [current architecture](./ARCHITECTURE.md).
 
 ## Name
 

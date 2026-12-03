@@ -3,7 +3,7 @@
 > or approved remaining work. It contains superseded local-JSON Guide retrieval
 > instructions. Use [current requirements](./PRODUCT_REQUIREMENTS.md),
 > [implemented architecture](./ARCHITECTURE.md), and
-> [current integration status](./INTERACTIONS_AND_AZURE_SQL.md) as the current
+> [current implementation](./ARCHITECTURE.md) as the current
 > references.
 
 You are acting as the lead software architect and implementation engineer for this repository.

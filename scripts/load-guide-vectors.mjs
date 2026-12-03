@@ -1,14 +1,10 @@
-// Explicit offline-prepared import helper. Never runs on import; invoking it
-// requires a separate authorized SQL activation step.
-import { readFile } from "node:fs/promises";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { closeSqlPool, getSqlPool, sql } from "../src/server/sql.mjs";
 import { GUIDE_DIMENSIONS, GUIDE_EMBEDDING_MODEL,
   guideContentHash, validGuideVector } from "../src/server/guide-sql.mjs";
 
-// Reviewed one-time import artifact, not a runtime corpus allowlist.
 export const GUIDE_SOURCE_REVISION = "b570e3579095dd66e280eeec0232a76bba160567287d18d5938a25cf99b96b5a";
 
 export async function prepareGuideRows() {
@@ -45,77 +41,84 @@ export async function prepareGuideRows() {
     const meta = metadataById.get(item.id);
     const embedding = embeddingsById.get(item.id);
     if (typeof item.id !== "string" || !item.id || item.id.length > 160
-      || typeof item.text !== "string" || !item.text
+      || typeof item.text !== "string" || !item.text || item.text.length > 12_000
       || typeof meta?.title !== "string" || !meta.title || meta.title.length > 300
       || typeof meta?.source !== "string" || !meta.source || meta.source.length > 500
       || !validGuideVector(embedding?.vector)) {
       throw new Error("Invalid corpus artifact.");
     }
-    return { ...item, title: meta.title, source: meta.source, vector: embedding.vector,
-      hash: guideContentHash(item.text) };
+    return {
+      ...item,
+      title: meta.title,
+      source: meta.source,
+      vector: embedding.vector,
+      hash: guideContentHash(item.text),
+    };
   });
 }
 
-export async function loadGuideVectors({ getPool = getSqlPool, driver = sql } = {}) {
-  const rows = await prepareGuideRows();
-  const transaction = new driver.Transaction(await getPool());
-  await transaction.begin(driver.ISOLATION_LEVEL.SERIALIZABLE);
-  try {
-    const check = await new driver.Request(transaction).query(
-      "SELECT COUNT_BIG(*) AS Total FROM dbo.GuideVectorContent WITH (UPDLOCK, HOLDLOCK);",
-    );
-    if (Number(check.recordset[0]?.Total) !== 0) throw new Error("Guide vector table must be empty.");
-    for (const row of rows) {
-      const request = new driver.Request(transaction);
-      request.input("id", driver.NVarChar(160), row.id);
-      request.input("title", driver.NVarChar(300), row.title);
-      request.input("source", driver.NVarChar(500), row.source);
-      request.input("text", driver.NVarChar(driver.MAX), row.text);
-      request.input("hash", driver.Char(64), row.hash);
-      request.input("revision", driver.Char(64), GUIDE_SOURCE_REVISION);
-      request.input("model", driver.NVarChar(100), GUIDE_EMBEDDING_MODEL);
-      request.input("dimension", driver.Int, GUIDE_DIMENSIONS);
-      request.input("vector", driver.NVarChar(driver.MAX), JSON.stringify(row.vector));
-      await request.query(`
-        INSERT INTO dbo.GuideVectorContent
-          (ContentId, Title, SourceUri, ChunkText, ContentSha256, SourceRevision,
-           EmbeddingModel, EmbeddingDimension, Embedding)
-        VALUES (@id, @title, @source, @text, @hash, @revision, @model, @dimension,
-                CAST(@vector AS VECTOR(1536)));
-      `);
-    }
+function sqlText(value) {
+  return `'${value.replaceAll("'", "''")}'`;
+}
 
-    await transaction.commit();
-    return rows.length;
-  } catch (error) {
-    await transaction.rollback().catch(() => {});
-    throw error;
-  }
+export async function buildGuideSeedMigration() {
+  const rows = await prepareGuideRows();
+  const values = rows.map((row) => `(
+  ${sqlText(row.id)},
+  ${sqlText(row.title)},
+  ${sqlText(row.source)},
+  ${sqlText(row.text)},
+  ${sqlText(row.hash)},
+  ${sqlText(GUIDE_SOURCE_REVISION)},
+  ${sqlText(GUIDE_EMBEDDING_MODEL)},
+  ${GUIDE_DIMENSIONS},
+  ARRAY[${row.vector.join(",")}]::double precision[]
+)`).join(",\n");
+  return `BEGIN;
+
+INSERT INTO guide_vector_content (
+  content_id,
+  title,
+  source_uri,
+  chunk_text,
+  content_sha256,
+  source_revision,
+  embedding_model,
+  embedding_dimension,
+  embedding
+) VALUES
+${values};
+
+COMMIT;
+`;
 }
 
 async function main(args) {
   if (args.length === 1 && args[0] === "--check") {
     const rows = await prepareGuideRows();
-    console.log(`Reviewed vector artifacts: ${rows.length} rows; no SQL connection made.`);
+    console.log(`Reviewed vector artifacts: ${rows.length} rows.`);
     return;
   }
-  if (args.length !== 2 || args[0] !== "--load" || args[1] !== "--confirm-empty-guide-table") {
+  if (args.length !== 3 || args[0] !== "--write" || args[2] !== "--confirm-reviewed-artifacts") {
     throw new Error("Invalid invocation.");
   }
+  const target = resolve(args[1]);
   try {
-    const count = await loadGuideVectors();
-    console.log(`Loaded ${count} reviewed vector rows.`);
-  } finally {
-    await closeSqlPool();
+    await stat(target);
+    throw new Error("Refusing to modify an existing migration.");
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
   }
+  await writeFile(target, await buildGuideSeedMigration(), "utf8");
+  console.log(`Generated reviewed vector migration: ${target}`);
 }
 
 const entryPath = process.argv[1] && resolve(process.argv[1]);
 const modulePath = fileURLToPath(import.meta.url);
 if (entryPath && (process.platform === "win32"
   ? entryPath.toLowerCase() === modulePath.toLowerCase() : entryPath === modulePath)) {
-  main(process.argv.slice(2)).catch(() => {
-    console.error("Vector operation failed or was not confirmed. Inspect authoritative SQL state before retrying.");
+  main(process.argv.slice(2)).catch((error) => {
+    console.error(error instanceof Error ? error.message : "Vector migration generation failed.");
     process.exitCode = 1;
   });
 }

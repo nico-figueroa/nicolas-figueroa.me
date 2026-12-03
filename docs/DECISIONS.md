@@ -87,22 +87,21 @@ Use plain JavaScript in Node.js Netlify Functions for live AI Guide and fit-anal
 
 ADR-004 records the former V1 local-JSON retrieval choice. That choice was
 superseded by the current Guide implementation described below: exact vector
-retrieval from Azure SQL, with portfolio resource links on failure. The
+retrieval from Netlify Database, with portfolio resource links on failure. The
 historical record is retained, but is not current architecture guidance.
 
-## ADR-006 — Use exact Azure SQL vector retrieval for the Guide
+## ADR-006 — Use exact Netlify Postgres vector retrieval for the Guide
 
 ### Status
 
-Implemented and applied to the existing database; read-only QA verified
-migration hashes, rows/vector equivalence, and exact retrieval. Deployment of
-these changes and Netlify runtime validation remain unverified; this does not
-establish whether the portfolio site is already deployed.
+Implemented in the repository. Netlify automatically applies the schema and
+reviewed corpus migrations to isolated Deploy Preview branches and production.
 
 ### Decision
 
-The Guide embeds a question with `text-embedding-3-small`, then queries
-`dbo.GuideVectorContent` using an exact cosine-distance query. It returns
+The Guide embeds a question with `text-embedding-3-small`, reads
+`guide_vector_content` from Netlify Database, and ranks all 85 reviewed
+1,536-dimensional vectors with exact cosine distance. It returns
 retrieved evidence and can use OpenAI to synthesize an answer. Each citation
 must include an exact contiguous quote found in the cited excerpt. This is
 text matching, not semantic verification that the quote supports the claim.
@@ -112,7 +111,8 @@ does not fall back to local RAG.
 
 ### Context and rationale
 
-The approved issue scope requires Azure SQL retrieval instead of local RAG.
+The current project scope uses the database provided by Netlify instead of a
+separate cloud database or local RAG.
 The checked-in, provenance-validated corpus has 85 real vectors. The
 implementation deliberately does not pad the corpus or claim an ANN index;
 the exact retrieval path is used for the current corpus size. The original
@@ -120,34 +120,14 @@ historical rationale beyond those constraints is not available.
 
 ### Consequences and unresolved constraints
 
-- Migrations 001–004 are persisted in reviewed order and recorded hashes match
-  current migration files. The reviewed 85-row corpus is loaded; read-only QA
-  confirmed row/vector equivalence and an exact source match with distance
-  zero. The change trigger is enabled and adaptation remains disabled at
-  baseline five with no active experiment.
-- Initial migration-001 application attempts encountered SQL errors 468
-  (collation) and 8124 (outer aggregate) and rolled back. The migration was
-  corrected before successful application. Applied files/history are
-  immutable. Migration 001's standalone existing-schema checker can falsely
-  reject Azure-rewritten equivalent `IN`, `ISJSON`, and `DATEADD` definitions.
-  The supported runner rejects reapplying 001; direct standalone reapplication
-  is unsupported, and
-  runner history/object inventory do not prove constraint definitions. Its
-  warning does not fix the checker.
-- Developer-reported rollback-only checks covered triggers, retention,
-  feedback, and locking; independent QA verified only read-only schema/hash,
-  row/vector equivalence, and retrieval. No synthetic feedback, session, or
-  security rows were created; one initial throttle row exists, and read-only
-  retention counts were zero.
-- Netlify connectivity and runtime identity are unknown. The broad local SQL
-  identity is `db_owner` and can bypass the trigger or modify all records;
-  require a separately approved least-privilege runtime identity before
-  deployment. Query plan remains unverified. The reported seven-day PITR
-  retention was not tested; restore would require approval for a separate
-  resource.
-- This path uses OpenAI embeddings and optional answer synthesis as well as
-  Azure SQL. Calls are disabled by default; both gate variables are operator
-  attestations, not a balance check or spending guarantee.
+- Netlify tracks applied migrations and creates isolated preview database
+  branches. Applied migration files are immutable.
+- The reviewed 85-row corpus is stored in an initial seed migration.
+- A Postgres trigger invalidates adaptation and increments the corpus
+  generation whenever corpus rows change.
+- OpenAI embeddings and optional synthesis remain separate, explicitly gated
+  provider calls. The environment gates are operator attestations, not a
+  billing ledger.
 - Missing configuration or retrieval failure returns resource links;
   synthesis failure returns retrieved excerpts only. No local retrieval
   fallback is available.

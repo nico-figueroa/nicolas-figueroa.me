@@ -1,4 +1,10 @@
 import { evaluateAdaptationPromotion } from "../server/adaptation-policy.mjs";
+import {
+  acceptInvite,
+  handleAuthCallback,
+  login as identityLogin,
+  logout as identityLogout,
+} from "@netlify/identity";
 
 /** @typedef {{ responses: number, votes: number, upVotes: number }} VoteCounts */
 /** @typedef {VoteCounts & { halves: VoteCounts[] }} ExperimentArm */
@@ -13,7 +19,7 @@ import { evaluateAdaptationPromotion } from "../server/adaptation-policy.mjs";
 /** @typedef {{ action: string | undefined, module: string | undefined, experimentId?: string, policyVersion?: number, corpusGeneration?: string | null, qualityReviewed?: boolean }} ControlRequest */
 
 const login = document.querySelector("[data-owner-login]");
-const verify = document.querySelector("[data-owner-verify]");
+const invite = document.querySelector("[data-owner-invite]");
 const dashboard = document.querySelector("[data-owner-dashboard]");
 const status = document.querySelector("[data-owner-status]");
 const logout = document.querySelector("[data-owner-logout]");
@@ -29,17 +35,13 @@ const confirmApproval = document.querySelector("[data-guide-confirm-approve]");
 let pendingCandidate = null;
 /** @type {string | null} */
 let corpusGeneration = null;
-let challengeId = "";
-// Page-memory only: after cookie clearing, this UI cannot identify the old
-// session. No later current-session success proves that old session revoked.
-let authenticationUncertain = false;
+let inviteToken = null;
 let authBusy = false;
 let authEpoch = 0;
 let dashboardRequest = 0;
 let dashboardConfirmed = false;
 let controlBusy = false;
 let signingOut = false;
-const challengePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const experimentPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function syncControls() {
@@ -67,9 +69,7 @@ function hideDashboard() {
 /** @param {string} message */
 function setStatus(message) {
   if (status instanceof HTMLElement) {
-    status.textContent = authenticationUncertain
-      ? `An earlier session's server-side revocation remains unconfirmed. This browser may remain authenticated, and copied sessions may remain active. Use Sign out to request revocation of the current browser session; a cookie-less retry or new sign-in cannot resolve the earlier session. Contact the operator to revoke that specific session or establish its expiry; it may remain usable up to its eight-hour absolute expiry from creation. Closing or reloading this page does not revoke it. ${message}`
-      : message;
+    status.textContent = message;
   }
 }
 
@@ -77,7 +77,7 @@ function setStatus(message) {
 function setAuthBusy(busy) {
   authBusy = busy;
   syncControls();
-  for (const form of [login, verify]) {
+  for (const form of [login, invite]) {
     form?.querySelectorAll("input, button").forEach((control) => {
       if (control instanceof HTMLElement && "disabled" in control) control.disabled = busy;
     });
@@ -86,8 +86,8 @@ function setAuthBusy(busy) {
     if (button instanceof HTMLButtonElement) button.disabled = busy;
   }
   if (!busy && login instanceof HTMLFormElement && !login.hidden) {
-    const username = document.querySelector("#owner-username");
-    if (username instanceof HTMLElement) username.focus();
+    const email = document.querySelector("#owner-email");
+    if (email instanceof HTMLElement) email.focus();
   }
 }
 
@@ -126,14 +126,6 @@ async function boundedFetch(url, options) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-/** @param {{ codeSent?: boolean, challengeId?: string } | null} result
- * @returns {result is { codeSent: true, challengeId: string }} */
-function validChallenge(result) {
-  return result && result.codeSent === true
-    && typeof result.challengeId === "string" && challengePattern.test(result.challengeId)
-    && Object.keys(result).length === 2;
 }
 
 /** @param {DashboardData | null} data */
@@ -212,28 +204,20 @@ function validEvaluation(evaluation) {
 
 function restoreLogin() {
   controlBusy = false;
-  challengeId = "";
+  inviteToken = null;
   pendingCandidate = null;
   corpusGeneration = null;
   if (login instanceof HTMLFormElement) {
     login.reset();
     login.hidden = false;
   }
-  if (verify instanceof HTMLFormElement) {
-    verify.reset();
-    verify.hidden = true;
+  if (invite instanceof HTMLFormElement) {
+    invite.reset();
+    invite.hidden = true;
   }
   hideDashboard();
-  const username = document.querySelector("#owner-username");
-  if (username instanceof HTMLElement) username.focus();
-}
-
-/** @param {string} message */
-function recoverUnconfirmedSignIn(message) {
-  authenticationUncertain = true;
-  if (logout instanceof HTMLButtonElement) logout.hidden = false;
-  restoreLogin();
-  setStatus(`${message} If a request stalled or failed in transport, it may still complete and set a cookie; abort does not mean the server cancelled it. Sign out or start a fresh sign-in below.`);
+  const email = document.querySelector("#owner-email");
+  if (email instanceof HTMLElement) email.focus();
 }
 
 /** @param {HTMLTableRowElement} row @param {(string | number | null)[]} values */
@@ -249,7 +233,7 @@ function appendCells(row, values) {
 /** @param {DashboardData} data */
 function showDashboard(data) {
   if (!(dashboard instanceof HTMLElement) || !(login instanceof HTMLFormElement)
-    || !(verify instanceof HTMLFormElement) || !(aggregates instanceof HTMLElement)
+    || !(invite instanceof HTMLFormElement) || !(aggregates instanceof HTMLElement)
     || !(feedback instanceof HTMLElement) || !(changes instanceof HTMLElement)) return;
   aggregates.replaceChildren();
   feedback.replaceChildren();
@@ -321,7 +305,7 @@ function showDashboard(data) {
     }
   }
   login.hidden = true;
-  verify.hidden = true;
+  invite.hidden = true;
   dashboard.hidden = false;
   dashboardConfirmed = true;
   syncControls();
@@ -339,6 +323,11 @@ async function loadDashboard(epoch = authEpoch) {
     hideDashboard();
     return false;
   }
+  if (response.status === 403) {
+    hideDashboard();
+    if (logout instanceof HTMLButtonElement) logout.hidden = false;
+    throw new Error("This Netlify Identity account is missing the owner role.");
+  }
   if (!response.ok) {
     hideDashboard();
     throw new Error("Dashboard is unavailable; state was not confirmed.");
@@ -351,104 +340,45 @@ async function loadDashboard(epoch = authEpoch) {
   return true;
 }
 
-/** @param {Record<string, FormDataEntryValue | null>} payload */
-async function postAuth(payload) {
-  const { response, payload: result } = await boundedFetch("/.netlify/functions/owner-auth", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    const error = new Error(result?.error || "Sign-in failed.");
-    // Only this explicit rejection establishes that verification did not issue a session.
-    if (payload.action === "verify" && response.status === 401
-      && result?.error === "Sign-in code is invalid or expired.") {
-      error.name = "InvalidOtpError";
-    }
-    throw error;
-  }
-  return result;
-}
-
 login?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!(login instanceof HTMLFormElement) || authBusy) return;
   const formData = new FormData(login);
   ++authEpoch;
   setAuthBusy(true);
-  setStatus("Checking credentials and sending a code…");
+  setStatus("Signing in with Netlify Identity…");
   try {
-    const result = await postAuth({
-      action: "login",
-      username: formData.get("username"),
-      password: formData.get("password"),
-    });
-    if (!validChallenge(result)) throw new Error("Code delivery was not confirmed. Retry your credentials to request a fresh sign-in code.");
-    challengeId = result.challengeId;
-    login.hidden = true;
-    if (verify instanceof HTMLFormElement) verify.hidden = false;
-    setStatus("A sign-in code was sent to the configured owner email address.");
+    await identityLogin(
+      String(formData.get("email") || ""),
+      String(formData.get("password") || ""),
+    );
+    const epoch = authEpoch;
+    if (!await loadDashboard(epoch)) throw new Error("Sign-in did not authorize the owner dashboard.");
+    setStatus("Signed in.");
   } catch (error) {
-    setStatus(error instanceof Error ? error.message : "Sign-in failed. Retry your credentials.");
+    setStatus(error instanceof Error ? error.message : "Sign-in failed.");
   } finally {
     setAuthBusy(false);
   }
 });
 
-verify?.addEventListener("submit", async (event) => {
+invite?.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!(verify instanceof HTMLFormElement) || authBusy || !challengeId) return;
-  const code = new FormData(verify).get("code");
+  if (!(invite instanceof HTMLFormElement) || authBusy || !inviteToken) return;
+  const password = String(new FormData(invite).get("password") || "");
   const epoch = ++authEpoch;
   setAuthBusy(true);
-  setStatus("Verifying code…");
+  setStatus("Creating your Netlify Identity account…");
   try {
-    const result = await postAuth({ action: "verify", challengeId, code });
-    if (result?.authenticated !== true || Object.keys(result).length !== 1) {
-      throw new Error("Verification was not confirmed.");
-    }
-    challengeId = "";
-    try {
-      if (!await loadDashboard(epoch)) {
-        recoverUnconfirmedSignIn("Sign-in was not confirmed.");
-        return;
-      }
-      setStatus("Signed in.");
-    } catch {
-      recoverUnconfirmedSignIn("Sign-in was not confirmed because the dashboard could not load.");
-    }
+    await acceptInvite(inviteToken, password);
+    inviteToken = null;
+    if (!await loadDashboard(epoch)) throw new Error("The account is not authorized as an owner yet.");
+    setStatus("Account created and signed in.");
   } catch (error) {
-    if (error instanceof Error && error.name === "InvalidOtpError") {
-      setStatus(`${error.message} Retry a valid code, send another code, or choose Start a fresh sign-in.`);
-    } else {
-      recoverUnconfirmedSignIn("Code verification could not be confirmed.");
-    }
+    setStatus(error instanceof Error ? error.message : "The invitation could not be accepted.");
   } finally {
     setAuthBusy(false);
   }
-});
-
-document.querySelector("[data-owner-resend]")?.addEventListener("click", async () => {
-  if (!challengeId || authBusy) return;
-  const previousChallengeId = challengeId;
-  try {
-    const result = await postAuth({ action: "resend", challengeId: previousChallengeId });
-    if (challengeId !== previousChallengeId) return;
-    if (!validChallenge(result)) throw new Error("Code delivery was not confirmed.");
-    challengeId = result.challengeId;
-    setStatus("A new sign-in code was sent.");
-  } catch {
-    if (challengeId !== previousChallengeId) return;
-    setStatus("A new code could not be sent. Choose Start a fresh sign-in to enter your credentials and request a new challenge.");
-  }
-});
-
-document.querySelector("[data-owner-restart]")?.addEventListener("click", () => {
-  if (authBusy) return;
-  ++authEpoch;
-  restoreLogin();
-  setStatus("Enter the owner credentials to request a fresh email sign-in code.");
 });
 
 logout?.addEventListener("click", async () => {
@@ -460,18 +390,11 @@ logout?.addEventListener("click", async () => {
   setAuthBusy(true);
   setStatus("Signing out…");
   try {
-    const result = await postAuth({ action: "logout" });
-    if (result?.authenticated !== false || Object.keys(result).length !== 1) {
-      throw new Error("Sign-out was not confirmed.");
-    }
-    if (logout instanceof HTMLButtonElement) logout.hidden = !authenticationUncertain;
-    setStatus(authenticationUncertain
-      ? "The current browser sign-out request succeeded, but it does not establish revocation of the earlier unresolved session."
-      : "Signed out.");
+    await identityLogout();
+    if (logout instanceof HTMLButtonElement) logout.hidden = true;
+    setStatus("Signed out.");
   } catch {
-    authenticationUncertain = true;
-    if (logout instanceof HTMLButtonElement) logout.hidden = false;
-    setStatus("Server-side sign-out could not be confirmed. This browser's session may remain active if no response reached it. A copied session cookie may still work. A stalled request may still complete; abort does not cancel server work.");
+    setStatus("Sign-out could not be confirmed. Try signing out again before leaving this device.");
   } finally {
     restoreLogin();
     signingOut = false;
@@ -587,20 +510,30 @@ document.querySelectorAll("[data-owner-control]").forEach((button) => {
   });
 });
 
-const initialEpoch = authEpoch;
-loadDashboard(initialEpoch)
-  .then((authenticated) => {
+async function initializeIdentity() {
+  const initialEpoch = authEpoch;
+  try {
+    const callback = await handleAuthCallback();
     if (initialEpoch !== authEpoch) return;
-    if (!authenticated) {
-      if (login instanceof HTMLFormElement) login.hidden = false;
-      if (verify instanceof HTMLFormElement) verify.hidden = true;
-      setStatus("Enter the owner credentials to receive an email sign-in code.");
+    if (callback?.type === "invite" && callback.token) {
+      inviteToken = callback.token;
+      if (login instanceof HTMLFormElement) login.hidden = true;
+      if (invite instanceof HTMLFormElement) invite.hidden = false;
+      setStatus("Choose a password to accept your owner invitation.");
+      return;
     }
-  })
-  .catch((error) => {
+    const authenticated = await loadDashboard(initialEpoch);
+    if (initialEpoch !== authEpoch || authenticated) return;
+    if (login instanceof HTMLFormElement) login.hidden = false;
+    if (invite instanceof HTMLFormElement) invite.hidden = true;
+    setStatus("Sign in with your Netlify Identity owner account.");
+  } catch (error) {
     if (initialEpoch !== authEpoch) return;
     hideDashboard();
-    if (logout instanceof HTMLButtonElement) logout.hidden = false;
+    if (login instanceof HTMLFormElement) login.hidden = false;
     setStatus(error instanceof Error ? error.message : "Dashboard is unavailable.");
-  });
+  }
+}
+
+initializeIdentity();
 syncControls();

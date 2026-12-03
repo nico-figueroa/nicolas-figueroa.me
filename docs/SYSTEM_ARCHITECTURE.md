@@ -1,10 +1,10 @@
 # System Architecture
 
-> **Historical high-level sketch:** This file predates the current Azure SQL
-> Guide retrieval and interaction/owner services. Its simplified
+> **Historical high-level sketch:** This file predates the current Netlify
+> Database and Identity integration. Its simplified
 > browser-to-OpenAI and JSON-embedding diagrams are not a current deployment
 > description. See [implemented architecture](./ARCHITECTURE.md) and
-> [interaction/SQL status](./INTERACTIONS_AND_AZURE_SQL.md) for verified
+> [implemented architecture](./ARCHITECTURE.md) for current
 > repository state and activation caveats.
 
 ## Architecture Principles

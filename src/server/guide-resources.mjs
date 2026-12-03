@@ -11,7 +11,7 @@ export function guideRetrievalUnavailableResponse() {
     citations: RESOURCE_LINKS,
     sources: RESOURCE_LINKS,
     suggestedQuestions: [],
-    searchMode: "azure-sql-unavailable",
+    searchMode: "netlify-postgres-unavailable",
     aiStatus: "unavailable",
     notice: "No local retrieval fallback was used. Please try again later.",
   };

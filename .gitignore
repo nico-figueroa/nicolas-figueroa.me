@@ -228,6 +228,7 @@ dist/
 
 # Local environment variables
 .env.*
+!.env.example
 .env
 
 # Frontend test output

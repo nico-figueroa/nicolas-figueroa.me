@@ -12,30 +12,9 @@ import {
   verifyInteractionId,
 } from "../src/server/interactions.mjs";
 import { readFile } from "node:fs/promises";
-import { proxyAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const responseId = "9c2c2e31-5ee4-4f3c-a010-fb60755bc321";
 const testSecret = "test-only-interaction-signing-key-32";
-
-test("Azure proxy supplies the Netlify request origin when a browser omits Origin on GET", async (t) => {
-  const previousFetch = globalThis.fetch;
-  let forwardedOrigin = "";
-  globalThis.fetch = async (url, options) => {
-    forwardedOrigin = options.headers.get("origin");
-    return new Response(JSON.stringify({ authenticated: true }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    });
-  };
-  t.after(() => { globalThis.fetch = previousFetch; });
-  const response = await proxyAzureFunction(
-    new Request("https://deploy-preview-5--nicolas-figueroa.netlify.app/.netlify/functions/owner-dashboard"),
-    "api/owner/dashboard",
-    { PUBLIC_AZURE_FUNCTION_BASE_URL: "https://functions.example" },
-  );
-  assert.equal(response.status, 200);
-  assert.equal(forwardedOrigin, "https://deploy-preview-5--nicolas-figueroa.netlify.app");
-});
 
 function configureSecret(t) {
   const previous = process.env.INTERACTION_ID_SECRET;
@@ -124,13 +103,10 @@ test("feedback fails closed without configured persistence", async (t) => {
   });
 });
 
-test("production feedback handler returns unavailable when SQL credentials are absent", async (t) => {
+test("production feedback handler returns unavailable when database access is absent", async (t) => {
   configureSecret(t);
   const names = [
-    "AZURE_SQL_SERVER",
-    "AZURE_SQL_DATABASE",
-    "AZURE_SQL_USER",
-    "AZURE_SQL_PASSWORD",
+    "NETLIFY_DB_URL",
   ];
   const previous = new Map(names.map((name) => [name, process.env[name]]));
   for (const name of names) delete process.env[name];
@@ -258,43 +234,24 @@ test("Guide and Fit only reveal response ratings after validated successful resp
   assert.match(fit, /response-cleared/);
 });
 
-test("SQL migration is idempotent and encodes the approved record boundaries", async () => {
+test("Netlify Postgres migration encodes the approved record boundaries", async () => {
   const migration = await readFile(
-    new URL("../migrations/001_interactions_and_owner_auth.sql", import.meta.url),
+    new URL("../netlify/database/migrations/20261203010000_create_portfolio_storage.sql", import.meta.url),
     "utf8",
   );
-  const retention = await readFile(new URL("../migrations/004_guide_adaptation.sql", import.meta.url), "utf8");
-  assert.match(migration, /OBJECT_ID\(N'dbo\.FeedbackVote', N'U'\) IS NULL/);
-  assert.match(migration, /OBJECT_ID\(N'dbo\.OwnerSession', N'U'\) IS NULL/);
-  assert.match(retention, /DATEADD\(day, -90/);
-  assert.match(retention, /DATEADD\(month, -12/);
-  assert.match(retention, /DATEADD\(day, -30/);
-  assert.match(migration, /FeedbackVote_Response UNIQUE \(Module, ResponseId\)/);
-  assert.match(migration, /ChallengeHash binary\(32\)/);
-  assert.match(migration, /TokenHash binary\(32\)/);
-  assert.match(migration, /DATEADD\(minute, 5, CreatedAt\)/);
-  assert.match(migration, /DATEADD\(hour, 8, CreatedAt\)/);
+  assert.match(migration, /CREATE TABLE feedback_vote/);
+  assert.match(migration, /UNIQUE \(module, response_id\)/);
+  assert.match(migration, /interval '90 days'/);
+  assert.match(migration, /interval '12 months'/);
+  assert.doesNotMatch(migration, /OwnerMfaChallenge|OwnerSession|OwnerSecurityEvent/);
   assert.doesNotMatch(migration, /\b(?:PromptText|JobDescription|AnswerText|VisitorId|VisitorHash)\b/i);
 });
 
-test("SQL migration validates existing schema shape before transactional DDL", async () => {
+test("Netlify applies the migration as one tracked transaction", async () => {
   const migration = await readFile(
-    new URL("../migrations/001_interactions_and_owner_auth.sql", import.meta.url),
+    new URL("../netlify/database/migrations/20261203010000_create_portfolio_storage.sql", import.meta.url),
     "utf8",
   );
-  const preflightIndex = migration.indexOf("DECLARE @ExpectedColumns TABLE");
-  const transactionIndex = migration.indexOf("BEGIN TRANSACTION;");
-
-  assert.ok(preflightIndex >= 0);
-  assert.ok(transactionIndex > preflightIndex);
-  assert.match(migration, /existingColumn\.max_length <> expected\.MaxLength/);
-  assert.match(migration, /existingColumn\.is_nullable <> expected\.IsNullable/);
-  assert.match(migration, /existingColumn\.is_identity <> expected\.IsIdentity/);
-  assert.match(migration, /expected\.FourthColumn/);
-  assert.match(migration, /'DailyAggregate', 'PK_DailyAggregate', 'PK', 'AggregateDate', 'Metric', 'Module', 'PageKey'/);
-  assert.match(migration, /existingCheck\.definition/);
-  assert.match(migration, /existingCheck\.is_disabled = 0/);
-  assert.match(migration, /existingCheck\.is_not_trusted = 0/);
-  assert.match(migration, /Existing interaction table has unexpected primary or unique keys/);
-  assert.match(migration, /Existing interaction table has unexpected check constraints/);
+  assert.match(migration, /^BEGIN;/);
+  assert.match(migration, /COMMIT;\s*$/);
 });

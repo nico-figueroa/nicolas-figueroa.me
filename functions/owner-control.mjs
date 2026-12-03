@@ -2,25 +2,21 @@ import {
   approveOwnerGuideCandidate,
   disableOwnerAdaptation,
   enableOwnerAdaptation,
-  recordOwnerSecurityEvent,
   revertOwnerPromotion,
-  validateOwnerSession,
 } from "../src/server/owner-store.mjs";
+import { getOwnerIdentity } from "../src/server/owner-identity.mjs";
 import {
   consumeRateLimit,
   jsonResponse,
   readJsonBody,
   requestIdentifier,
 } from "../src/server/http.mjs";
-import { ownerSessionFromRequest } from "../src/server/owner-auth.mjs";
 
 const ownerStore = {
-  validateSession: validateOwnerSession,
   disableAdaptation: disableOwnerAdaptation,
   enableAdaptation: enableOwnerAdaptation,
   approveGuideCandidate: approveOwnerGuideCandidate,
   revertLatestPromotion: revertOwnerPromotion,
-  recordSecurityEvent: recordOwnerSecurityEvent,
 };
 
 const CONTROL_CONFLICT_MESSAGES = {
@@ -46,8 +42,10 @@ function hasExactKeys(payload, expected) {
 export async function handleOwnerControl(
   request,
   context = {},
-  store = ownerStore,
-  env = process.env,
+  {
+    store = ownerStore,
+    resolveUser,
+  } = {},
 ) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
@@ -61,14 +59,16 @@ export async function handleOwnerControl(
       { "retry-after": String(limit.retryAfter) },
     );
   }
-  const tokenHash = ownerSessionFromRequest(request, env);
-  if (!tokenHash) return jsonResponse({ error: "Owner authentication is required." }, 401);
   try {
-    if (!await store.validateSession(tokenHash, new Date())) {
+    const identity = await getOwnerIdentity(resolveUser);
+    if (!identity.authenticated) {
       return jsonResponse({ error: "Owner authentication is required." }, 401);
     }
+    if (!identity.user) {
+      return jsonResponse({ error: "The signed-in account is not authorized as an owner." }, 403);
+    }
   } catch {
-    return jsonResponse({ error: "Owner dashboard is temporarily unavailable." }, 503);
+    return jsonResponse({ error: "Owner authentication is temporarily unavailable." }, 503);
   }
 
   const parsed = await readJsonBody(request, 256);
@@ -100,11 +100,8 @@ export async function handleOwnerControl(
           ? await store.enableAdaptation(module, parsed.payload.corpusGeneration)
           : await store.revertLatestPromotion(module);
     if (!updated) {
-      return jsonResponse({
-        error: CONTROL_CONFLICT_MESSAGES[action],
-      }, 409);
+      return jsonResponse({ error: CONTROL_CONFLICT_MESSAGES[action] }, 409);
     }
-    await store.recordSecurityEvent?.("behavior_change").catch(() => {});
     return jsonResponse({ updated: true, action, module });
   } catch {
     return jsonResponse({ error: "Adaptation control is temporarily unavailable." }, 503);

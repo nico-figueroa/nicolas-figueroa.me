@@ -2,9 +2,9 @@
 
 > **Historical specification:** This document still describes the former
 > local-JSON Guide retrieval path. The current implementation retrieves Guide
-> vectors from Azure SQL and returns resource links on failure; it does not
+> vectors from Netlify Database and returns resource links on failure; it does not
 > return local excerpts as fallback. See [implemented architecture](./ARCHITECTURE.md)
-> and [current SQL status](./INTERACTIONS_AND_AZURE_SQL.md) before relying on
+> and [current architecture](./ARCHITECTURE.md) before relying on
 > older requirements below.
 
 ## Frontend Requirements

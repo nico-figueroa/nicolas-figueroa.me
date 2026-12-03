@@ -17,12 +17,7 @@ beforeEach((t) => {
     "OPENAI_MODEL",
     "OPENAI_EMBEDDING_MODEL",
     "INTERACTION_ID_SECRET",
-    "AZURE_SQL_SERVER",
-    "AZURE_SQL_DATABASE",
-    "AZURE_SQL_USER",
-    "AZURE_SQL_PASSWORD",
-    "AZURE_SQL_TRUST_SERVER_CERTIFICATE",
-    "AZURE_SQL_ENCRYPT",
+    "NETLIFY_DB_URL",
   ];
   const previous = new Map(names.map((name) => [name, process.env[name]]));
   for (const name of names) delete process.env[name];
@@ -41,10 +36,7 @@ beforeEach((t) => {
 test("operator opt-in enables the real Guide embedding and synthesis paths with mocked providers", async () => {
   process.env.OPENAI_CALLS_ENABLED = "true";
   process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   const calls = [];
   globalThis.fetch.mock.mockImplementation(async (url) => {
     calls.push(url);
@@ -69,10 +61,7 @@ test("operator opt-in enables the real Guide embedding and synthesis paths with 
 test("Guide handles provider 402 and 429 at either stage and stops later calls in the process", async () => {
   process.env.OPENAI_CALLS_ENABLED = "true";
   process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   for (const stage of ["embedding", "synthesis"]) {
     for (const status of [402, 429]) {
       resetOpenAICreditsCircuit();
@@ -105,10 +94,7 @@ function request(payload, method = "POST", options = {}) {
 }
 
 test("Guide makes no provider or retrieval call with missing operator flags", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   const deps = {
     async recordAggregate() {},
     async retrieve() { assert.fail("Disabled Guide must not query retrieval."); },
@@ -127,7 +113,7 @@ test("Guide makes no provider or retrieval call with missing operator flags", as
   assert.equal(globalThis.fetch.mock.callCount(), 0);
 });
 
-test("Guide fails closed to direct resources when Azure SQL retrieval is not configured", async () => {
+test("Guide fails closed to direct resources when Netlify Database retrieval is not configured", async () => {
   const response = await handler(request({ question }, "POST", {
     headers: { "x-nf-client-connection-ip": "guide-sql-outage" },
   }));
@@ -135,7 +121,7 @@ test("Guide fails closed to direct resources when Azure SQL retrieval is not con
 
   assert.equal(response.status, 200);
   assert.equal(payload.aiStatus, "unavailable");
-  assert.equal(payload.searchMode, "azure-sql-unavailable");
+  assert.equal(payload.searchMode, "netlify-postgres-unavailable");
   assert.deepEqual(payload.supportingEvidence, []);
   assert.deepEqual(payload.sources, [
     { title: "Resume", url: "/resume/" },
@@ -208,10 +194,7 @@ test("Guide does not persist the submitted question in its outage response", asy
 });
 
 test("Guide returns evidence from retrieval and fails closed on SQL failure", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   process.env.OPENAI_FREE_CREDITS_ONLY = "true";
   const dependencies = {
     isOpenAIEnabled: () => true,
@@ -222,22 +205,19 @@ test("Guide returns evidence from retrieval and fails closed on SQL failure", as
   };
   const success = await handleGuide(request({ question }), { ip: "guide-retrieval-success" }, "synthetic", dependencies);
   const payload = await success.json();
-  assert.equal(payload.searchMode, "azure-sql-exact");
+  assert.equal(payload.searchMode, "netlify-postgres-exact");
   assert.equal(payload.answer, "Public evidence.");
   assert.equal(payload.supportingEvidence[0].source, "/projects/");
   const failure = await handleGuide(request({ question: "private test content" }), { ip: "guide-retrieval-failure" }, "synthetic", {
     ...dependencies, async retrieve() { throw new Error("private SQL details"); },
   });
   const text = await failure.text();
-  assert.match(text, /azure-sql-unavailable/);
+  assert.match(text, /netlify-postgres-unavailable/);
   assert.doesNotMatch(text, /private test content|private SQL details|Public evidence/);
 });
 
 test("Guide applies confirmed candidate and falls back to baseline if policy confirmation fails", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   process.env.OPENAI_FREE_CREDITS_ONLY = "true";
   process.env.INTERACTION_ID_SECRET = "test-only-interaction-signing-key-32";
   const metadata = { experimentId: "ae8a282d-0c55-48a5-b44d-1e6344852213",
@@ -270,10 +250,7 @@ test("Guide applies confirmed candidate and falls back to baseline if policy con
 });
 
 test("Guide generates only from retrieved SQL evidence and returns evidence-only on synthesis failure", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   process.env.INTERACTION_ID_SECRET = "test-only-interaction-signing-key-32";
   const item = { id: "one", title: "Projects", source: "/projects/", text: "Public evidence." };
   let resultIds = ["one"];
@@ -326,10 +303,7 @@ test("Guide generates only from retrieved SQL evidence and returns evidence-only
 });
 
 test("Guide refuses stale corpus or policy at each in-flight boundary", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   process.env.INTERACTION_ID_SECRET = "test-only-interaction-signing-key-32";
   for (const stage of ["before retrieval", "between reads", "after confirmation", "synthesis",
     "late response", "policy", "state unavailable"]) {
@@ -371,17 +345,14 @@ test("Guide refuses stale corpus or policy at each in-flight boundary", async ()
     };
     const response = await handleGuide(request({ question }), { ip: `guide-race-${stage}` }, "synthetic", deps);
     const text = await response.text();
-    assert.match(text, /azure-sql-unavailable/);
+    assert.match(text, /netlify-postgres-unavailable/);
     assert.doesNotMatch(text, /Stale|interactionId/);
     assert.equal(synthesized, ["synthesis", "late response", "state unavailable"].includes(stage));
   }
 });
 
 test("a commit after the last SQL observation remains an HTTP delivery gap", async () => {
-  process.env.AZURE_SQL_SERVER = "example.invalid";
-  process.env.AZURE_SQL_DATABASE = "test";
-  process.env.AZURE_SQL_USER = "test";
-  process.env.AZURE_SQL_PASSWORD = "synthetic";
+  process.env.NETLIFY_DB_URL = "postgres://synthetic.test/portfolio";
   let generation = 1;
   let checks = 0;
   const deps = {

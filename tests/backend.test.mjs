@@ -243,7 +243,7 @@ test("Guide and Fit cite projects, commercial outputs, and corpus recognition us
   assert.doesNotMatch(JSON.stringify(fitSources), /github\.com\/nico-figueroa\/Nauta/i);
 });
 
-test("Guide returns direct resources without local retrieval when Azure SQL is unavailable", async () => {
+test("Guide returns direct resources without local retrieval when Netlify Database is unavailable", async () => {
   const response = await handleGuide(
     jsonRequest("/guide", { question: "What AI engineering work uses RAG and Azure?" }),
     { ip: "guide-test-evidence-only" },
@@ -261,7 +261,7 @@ test("Guide returns direct resources without local retrieval when Azure SQL is u
   assert.deepEqual(payload.citations.map((item) => item.title), ["Resume", "Projects", "Experience"]);
   assert.deepEqual(payload.sources, payload.citations);
   assert.deepEqual(payload.suggestedQuestions, []);
-  assert.equal(payload.searchMode, "azure-sql-unavailable");
+  assert.equal(payload.searchMode, "netlify-postgres-unavailable");
   assert.match(payload.notice, /No local retrieval or AI request was used/);
 });
 
@@ -294,7 +294,7 @@ test("Guide does not inspect or expose OpenAI configuration while SQL retrieval 
   const payload = await response.json();
 
   assert.equal(payload.aiStatus, "unavailable");
-  assert.match(payload.notice, /Azure SQL retrieval is not configured/);
+  assert.match(payload.notice, /Netlify Database retrieval is not configured/);
   assert.doesNotMatch(JSON.stringify(payload), /invalid\\nkey-value/);
   assert.doesNotMatch(JSON.stringify(payload), /OPENAI_API_KEY is invalid/);
 });

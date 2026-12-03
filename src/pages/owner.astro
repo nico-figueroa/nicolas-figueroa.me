@@ -9,7 +9,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
   <section class="mx-auto max-w-5xl">
     <h1 class="text-4xl font-semibold tracking-tight">Owner Dashboard</h1>
     <p class="mt-4 leading-7 text-[var(--muted)]">
-      This private dashboard uses password and email-code verification. It shows aggregate counts and response-linked feedback totals only.
+      This private dashboard uses Netlify Identity and is limited to accounts with the owner role. It shows aggregate counts and response-linked feedback totals only.
     </p>
     <p class="mt-3 text-sm text-[var(--muted)]">
       <a class="text-[var(--accent)] underline" href="/privacy-policy/">Privacy Policy</a>
@@ -19,12 +19,13 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
     <form class="mt-6 max-w-xl space-y-4" data-owner-login>
       <div>
-        <label class="font-medium" for="owner-username">Owner username</label>
+        <label class="font-medium" for="owner-email">Owner email</label>
         <input
           class="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
-          id="owner-username"
-          name="username"
-          autocomplete="username"
+          id="owner-email"
+          name="email"
+          type="email"
+          autocomplete="email"
           required
         />
       </div>
@@ -39,26 +40,21 @@ import SiteLayout from "../layouts/SiteLayout.astro";
           required
         />
       </div>
-      <button class="button button-primary" type="submit">Email sign-in code</button>
+      <button class="button button-primary" type="submit">Sign in</button>
     </form>
 
-    <form class="mt-6 max-w-xl space-y-4" data-owner-verify hidden>
-      <label class="font-medium" for="owner-code">Six-digit email code</label>
+    <form class="mt-6 max-w-xl space-y-4" data-owner-invite hidden>
+      <label class="font-medium" for="owner-invite-password">Choose a password</label>
       <input
         class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
-        id="owner-code"
-        name="code"
-        inputmode="numeric"
-        autocomplete="one-time-code"
-        pattern="[0-9]{6}"
-        maxlength="6"
+        id="owner-invite-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
         required
       />
-      <div class="flex flex-wrap gap-3">
-        <button class="button button-primary" type="submit">Verify code</button>
-        <button class="button button-secondary" type="button" data-owner-resend>Send another code</button>
-        <button class="button button-secondary" type="button" data-owner-restart>Start a fresh sign-in</button>
-      </div>
+      <button class="button button-primary" type="submit">Accept invitation</button>
     </form>
 
     <section class="mt-10" data-owner-dashboard aria-labelledby="owner-dashboard-title" hidden>

@@ -1,5 +1,5 @@
-// Handles Guide questions with embeddings and Azure SQL evidence retrieval.
-// Synthesizes from SQL evidence, or returns excerpts or resource links on failure.
+// Handles Guide questions with embeddings and Netlify Database evidence retrieval.
+// Synthesizes from database evidence, or returns excerpts or resource links on failure.
 
 import { guideRetrievalUnavailableResponse } from "../src/server/guide-resources.mjs";
 import {
@@ -16,12 +16,10 @@ import { embedGuideQuestion, retrieveGuideVectors, guideEvidenceResponse, guideS
 import { newInteractionId } from "../src/server/interactions.mjs";
 import { guideAdaptationStore } from "../src/server/guide-adaptation.mjs";
 import { synthesizeGuideAnswer } from "../src/server/guide-synthesis.mjs";
-import { proxyAzureFunction } from "../src/server/azure-api-proxy.mjs";
-
 const MAX_BODY_BYTES = 8_000;
 const MAX_QUESTION_LENGTH = 1_200;
 
-// Handles requests using exact Azure SQL retrieval, failing closed to resource links.
+// Handles requests using exact Netlify Database retrieval, failing closed to resource links.
 async function handleGuideRequest(request, context = {}, apiKeyValue = process.env.OPENAI_API_KEY || "", dependencies = {}) {
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
@@ -55,7 +53,8 @@ async function handleGuideRequest(request, context = {}, apiKeyValue = process.e
   }).catch(() => {});
 
   const providerEnabled = (dependencies.isOpenAIEnabled || openAIEnabled)();
-  if (sqlConfigurationAvailable() && providerEnabled && apiKeyValue) {
+  if ((dependencies.isDatabaseAvailable || sqlConfigurationAvailable)()
+    && providerEnabled && apiKeyValue) {
     try {
       const vector = await (dependencies.embed || embedGuideQuestion)(question, apiKeyValue);
       const retrieve = dependencies.retrieve || retrieveGuideVectors;
@@ -106,7 +105,7 @@ async function handleGuideRequest(request, context = {}, apiKeyValue = process.e
     }
   }
   const notice = !sqlConfigurationAvailable()
-    ? "Azure SQL retrieval is not configured. No local retrieval or AI request was used; browse the links below or try again later."
+    ? "Netlify Database retrieval is not configured. No local retrieval or AI request was used; browse the links below or try again later."
     : !providerEnabled
       ? "The AI service is disabled or temporarily unavailable. No local retrieval or AI request was used; browse the links below or try again later."
       : "The embedding service is not configured. No local retrieval or AI request was used; browse the links below or try again later.";
@@ -121,15 +120,5 @@ export async function handleGuide(request, context = {}, apiKeyValue = process.e
 }
 
 export default async function handler(request, context) {
-  if (process.env.PUBLIC_AZURE_FUNCTION_BASE_URL) {
-    try {
-      return await proxyAzureFunction(request, "api/guide");
-    } catch {
-      return jsonResponse({
-        ...guideRetrievalUnavailableResponse(),
-        notice: "Portfolio retrieval is unavailable. No local retrieval fallback was used; browse the links below or try again later.",
-      });
-    }
-  }
   return handleGuide(request, context);
 }
