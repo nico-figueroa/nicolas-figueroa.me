@@ -4,6 +4,7 @@ import {
 } from "../src/server/owner-store.mjs";
 import { jsonResponse } from "../src/server/http.mjs";
 import { ownerSessionFromRequest } from "../src/server/owner-auth.mjs";
+import { proxyAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const ownerStore = {
   validateSession: validateOwnerSession,
@@ -32,6 +33,13 @@ export async function handleOwnerDashboard(
   }
 }
 
-export default function handler(request) {
+export default async function handler(request) {
+  if (process.env.PUBLIC_AZURE_FUNCTION_BASE_URL) {
+    try {
+      return await proxyAzureFunction(request, "api/owner/dashboard");
+    } catch {
+      return jsonResponse({ error: "Owner dashboard is temporarily unavailable." }, 503);
+    }
+  }
   return handleOwnerDashboard(request);
 }

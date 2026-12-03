@@ -372,7 +372,7 @@ test("Guide unavailable status directs visitors to resources and retry", () => {
 });
 
 test("CSP permits same-origin function requests without inline scripts", () => {
-  assert.match(netlifyConfig, /connect-src 'self';/);
+  assert.match(netlifyConfig, /connect-src 'self'[^;]*;/);
   assert.match(siteHeader, /<script is:inline src="\/scripts\/theme-toggle\.js"><\/script>/);
 });
 

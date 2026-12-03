@@ -8,7 +8,7 @@
   },
   "main": "dist/src/functions/*.js",
   "scripts": {
-    "build": "tsc --project tsconfig.json",
+    "build": "rimraf dist && tsc --project tsconfig.json",
     "clean": "rimraf dist",
     "prestart": "npm run build",
     "start": "func start",
