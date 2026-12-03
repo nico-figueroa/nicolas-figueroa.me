@@ -12,9 +12,30 @@ import {
   verifyInteractionId,
 } from "../src/server/interactions.mjs";
 import { readFile } from "node:fs/promises";
+import { proxyAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const responseId = "9c2c2e31-5ee4-4f3c-a010-fb60755bc321";
 const testSecret = "test-only-interaction-signing-key-32";
+
+test("Azure proxy supplies the Netlify request origin when a browser omits Origin on GET", async (t) => {
+  const previousFetch = globalThis.fetch;
+  let forwardedOrigin = "";
+  globalThis.fetch = async (url, options) => {
+    forwardedOrigin = options.headers.get("origin");
+    return new Response(JSON.stringify({ authenticated: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+  t.after(() => { globalThis.fetch = previousFetch; });
+  const response = await proxyAzureFunction(
+    new Request("https://deploy-preview-5--nicolas-figueroa.netlify.app/.netlify/functions/owner-dashboard"),
+    "api/owner/dashboard",
+    { PUBLIC_AZURE_FUNCTION_BASE_URL: "https://functions.example" },
+  );
+  assert.equal(response.status, 200);
+  assert.equal(forwardedOrigin, "https://deploy-preview-5--nicolas-figueroa.netlify.app");
+});
 
 function configureSecret(t) {
   const previous = process.env.INTERACTION_ID_SECRET;

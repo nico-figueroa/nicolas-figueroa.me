@@ -28,10 +28,12 @@ export async function proxyAzureFunction(request, path, environment = process.en
   const base = functionBaseUrl(environment);
   const url = new URL(path.replace(/^\/+/, ""), `${base.origin}/`);
   const headers = new Headers();
-  for (const name of ["content-type", "origin", "cookie"]) {
+  for (const name of ["content-type", "cookie"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  const forwardedOrigin = request.headers.get("origin") || new URL(request.url).origin;
+  headers.set("origin", forwardedOrigin);
   const method = request.method;
   const response = await fetch(url, {
     method,
