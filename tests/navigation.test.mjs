@@ -55,6 +55,16 @@ test("navigation destinations have matching page content", () => {
   }
 });
 
+test("the portfolio appears as a project with source and live links", () => {
+  const portfolio = projects.find((project) => project.name === "nicolas-figueroa.me");
+
+  assert.ok(portfolio);
+  assert.equal(portfolio.category, "AI Applications");
+  assert.equal(portfolio.source, "https://github.com/nico-figueroa/nicolas-figueroa.me");
+  assert.ok(portfolio.productionLinks.some((link) => link.url === "https://nicolas-figueroa.me/"));
+  assert.match(portfolio.description, /AI Guide.*role-fit analysis.*owner dashboard/);
+});
+
 test("the About and Privacy pages are routed and linked from the appropriate surfaces", () => {
   assert.ok(pages.some((page) => page.slug === "about"));
   assert.ok(navigation.some((item) => item.href === "/about/"));
@@ -402,6 +412,18 @@ test("project names are unique and descriptions are present", () => {
       link.label && new URL(link.url).protocol === "https:",
     ),
   ));
+});
+
+test("the Projects page groups all projects into four non-empty categories", () => {
+  const projectPage = pages.find((page) => page.slug === "projects");
+
+  assert.deepEqual(projectPage?.projectCategories, [
+    "AI Applications",
+    "Web Applications",
+    "Software Engineering",
+    "Static Websites",
+  ]);
+  assert.deepEqual(new Set(projects.map((project) => project.category)), new Set(projectPage.projectCategories));
 });
 
 test("all supplied production deployments are linked from project cards", () => {
