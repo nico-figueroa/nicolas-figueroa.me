@@ -10,6 +10,7 @@ import {
 import { FitInputError, readFitInput } from "../src/server/fit-input.mjs"; // Functions for reading and validating job description input
 import { newInteractionId } from "../src/server/interactions.mjs";
 import { recordAggregateEvent } from "../src/server/interactions-store.mjs";
+import { postAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 // Handles the incoming request, validates it, enforces rate limits, reads the job description input, and performs fit analysis.
 export function handleFitAnalysis(request, context = {}, options = {}) {
@@ -28,7 +29,10 @@ export function handleFitAnalysis(request, context = {}, options = {}) {
 
   return readFitInput(request)
     .then(async (jobDescription) => {
-      await recordAggregateEvent({
+      const recordEvent = process.env.PUBLIC_AZURE_FUNCTION_BASE_URL
+        ? (event) => postAzureFunction("api/interaction/event", event, new URL(request.url).origin)
+        : recordAggregateEvent;
+      await recordEvent({
         metric: "ai_request",
         module: "fit",
         pageKey: "check-fit",

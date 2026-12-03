@@ -7,6 +7,7 @@ import {
 import { verifyInteractionClaims } from "../src/server/interactions.mjs";
 import { consumeInteractionVote } from "../src/server/interactions-store.mjs";
 import { MAX_FEEDBACK_BODY_BYTES } from "../src/shared/interaction-token.mjs";
+import { postAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const ALLOWED_MODULES = new Set(["guide", "fit"]);
 const ALLOWED_VOTES = new Set(["up", "down"]);
@@ -67,6 +68,18 @@ export async function handleInteractionFeedback(request, context = {}, store = n
 }
 
 export default function handler(request, context) {
+  if (process.env.PUBLIC_AZURE_FUNCTION_BASE_URL) {
+    return handleInteractionFeedback(request, context, {
+      async consumeVote({ module, interactionId, vote, adaptation }) {
+        const origin = new URL(request.url).origin;
+        const response = await postAzureFunction("api/interaction/feedback", {
+          module, responseId: interactionId, vote, ...(adaptation ? { adaptation } : {}),
+        }, origin);
+        if (response.status === 409) return false;
+        return response.ok;
+      },
+    });
+  }
   return handleInteractionFeedback(request, context, {
     consumeVote: consumeInteractionVote,
   });

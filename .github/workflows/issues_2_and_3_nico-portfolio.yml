@@ -46,6 +46,7 @@ jobs:
           test -f dist/src/functions/guideEvidence.js
           test -f dist/src/functions/guide.js
           test -f dist/src/functions/interactionEvent.js
+          test -f dist/src/functions/interactionFeedback.js
           test -f dist/src/functions/ownerAuth.js
           test -f dist/src/functions/ownerDashboard.js
           ! test -e local.settings.json
