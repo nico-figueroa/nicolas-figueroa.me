@@ -16,6 +16,7 @@ import { embedGuideQuestion, retrieveGuideVectors, guideEvidenceResponse, guideS
 import { newInteractionId } from "../src/server/interactions.mjs";
 import { guideAdaptationStore } from "../src/server/guide-adaptation.mjs";
 import { synthesizeGuideAnswer } from "../src/server/guide-synthesis.mjs";
+import { proxyAzureFunction } from "../src/server/azure-api-proxy.mjs";
 
 const MAX_BODY_BYTES = 8_000;
 const MAX_QUESTION_LENGTH = 1_200;
@@ -119,6 +120,16 @@ export async function handleGuide(request, context = {}, apiKeyValue = process.e
   return handleGuideRequest(request, context, apiKeyValue, dependencies);
 }
 
-export default function handler(request, context) {
+export default async function handler(request, context) {
+  if (process.env.PUBLIC_AZURE_FUNCTION_BASE_URL) {
+    try {
+      return await proxyAzureFunction(request, "api/guide");
+    } catch {
+      return jsonResponse({
+        ...guideRetrievalUnavailableResponse(),
+        notice: "Portfolio retrieval is unavailable. No local retrieval fallback was used; browse the links below or try again later.",
+      });
+    }
+  }
   return handleGuide(request, context);
 }
