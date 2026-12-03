@@ -80,10 +80,10 @@ matches the reviewed corpus.
 1. Open the project's **Identity** settings in the Netlify dashboard.
 2. Set registration to **Invite only**.
 3. Invite the owner's email address.
-4. Add the `owner` role to that Identity user.
-5. Sign in on `/owner/`, or use the invitation link to choose a password.
+4. Use the invitation link to choose a password, or sign in at `/owner/`.
 
-Role changes take effect on the user's next login or token refresh. Identity
+The `identity` event Function grants the `owner` role at invite signup and login.
+Existing accounts receive it on their next login or token refresh. Identity
 email templates, SMTP, and external providers are configured in Netlify's
 dashboard, not through repository environment variables.
 

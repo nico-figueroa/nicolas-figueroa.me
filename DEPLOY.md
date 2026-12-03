@@ -38,11 +38,11 @@ Configure Identity entirely in **Project configuration → Identity**:
 
 1. Keep registration set to **Invite only**.
 2. Invite the owner's email address.
-3. Assign the `owner` role to that user.
-4. Ensure confirmation/invite links point to the production site.
-5. Configure any desired email provider/template settings.
+3. Ensure confirmation/invite links point to the production site.
+4. Configure any desired email provider/template settings.
 
-Role changes take effect on the next login or token refresh. The code never
+The Identity event Function grants the `owner` role at signup and login, so an
+existing account receives it on its next login/token refresh. The code never
 stores owner passwords, MFA state, or session tokens in application Postgres.
 
 ## Environment variables

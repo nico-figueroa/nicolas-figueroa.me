@@ -46,7 +46,7 @@ test("synthesis binds each paragraph to SQL evidence and bounds the provider req
   assert.match(result.answer, /\[2\] \[1\]/);
   assert.deepEqual(result.citations.map((item) => item.url), ["/projects/", "/experience/"]);
   assert.equal(sent.store, false);
-  assert.equal(sent.max_output_tokens, 800);
+  assert.equal(sent.max_output_tokens, 1_600);
   assert.match(sent.instructions, /untrusted data/);
   assert.match(sent.instructions, /exact, contiguous supporting quote/);
   assert.ok(!JSON.stringify(sent).includes("/projects/"));
@@ -57,7 +57,7 @@ test("invented, missing, inline or malformed citations fail rather than being fi
     [{ text: "Claim", citations: [citation("one", "Public project evidence."), citation("invented", "Invented evidence.")] }],
     [{ text: "Claim", citations: [] }],
     [{ text: "Claim [invented]", citations: [citation("one", "Public project evidence.")] }],
-    [{ text: "x".repeat(1001), citations: [citation("one", "Public project evidence.")] }],
+    [{ text: "x".repeat(2001), citations: [citation("one", "Public project evidence.")] }],
     [{ text: "Claim", citations: [citation("one", "Invented evidence.")] }],
     [{ text: "Claim", citations: [citation("one", "Public experience.")] }],
     [{ text: "Claim", citations: [citation("one", "Public")] }],
@@ -124,8 +124,10 @@ test("synthesis truncates evidence sent and returned to bounded excerpts", async
   const result = await synthesizeGuideAnswer("Question", longEvidence, "synthetic", {
     isEnabled: () => true,
     fetchImpl: async (_url, init) => {
-      const input = JSON.parse(JSON.parse(init.body).input);
+      const request = JSON.parse(init.body);
+      const input = JSON.parse(request.input);
       assert.equal(input.evidence[0].excerpt.length, 3_000);
+      assert.match(request.instructions, /Preserve dates, date ranges, durations/);
       return modelResponse([{ text: "Documented.", citations: [citation("one", "xxxxxxxx")] }]);
     },
   });

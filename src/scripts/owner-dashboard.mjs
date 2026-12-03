@@ -4,6 +4,8 @@ import {
   handleAuthCallback,
   login as identityLogin,
   logout as identityLogout,
+  requestPasswordRecovery,
+  updateUser,
 } from "@netlify/identity";
 
 /** @typedef {{ responses: number, votes: number, upVotes: number }} VoteCounts */
@@ -20,6 +22,7 @@ import {
 
 const login = document.querySelector("[data-owner-login]");
 const invite = document.querySelector("[data-owner-invite]");
+const recovery = document.querySelector("[data-owner-recovery]");
 const dashboard = document.querySelector("[data-owner-dashboard]");
 const status = document.querySelector("[data-owner-status]");
 const logout = document.querySelector("[data-owner-logout]");
@@ -77,7 +80,7 @@ function setStatus(message) {
 function setAuthBusy(busy) {
   authBusy = busy;
   syncControls();
-  for (const form of [login, invite]) {
+  for (const form of [login, invite, recovery]) {
     form?.querySelectorAll("input, button").forEach((control) => {
       if (control instanceof HTMLElement && "disabled" in control) control.disabled = busy;
     });
@@ -215,6 +218,10 @@ function restoreLogin() {
     invite.reset();
     invite.hidden = true;
   }
+  if (recovery instanceof HTMLFormElement) {
+    recovery.reset();
+    recovery.hidden = true;
+  }
   hideDashboard();
   const email = document.querySelector("#owner-email");
   if (email instanceof HTMLElement) email.focus();
@@ -233,7 +240,8 @@ function appendCells(row, values) {
 /** @param {DashboardData} data */
 function showDashboard(data) {
   if (!(dashboard instanceof HTMLElement) || !(login instanceof HTMLFormElement)
-    || !(invite instanceof HTMLFormElement) || !(aggregates instanceof HTMLElement)
+    || !(invite instanceof HTMLFormElement) || !(recovery instanceof HTMLFormElement)
+    || !(aggregates instanceof HTMLElement)
     || !(feedback instanceof HTMLElement) || !(changes instanceof HTMLElement)) return;
   aggregates.replaceChildren();
   feedback.replaceChildren();
@@ -306,6 +314,7 @@ function showDashboard(data) {
   }
   login.hidden = true;
   invite.hidden = true;
+  recovery.hidden = true;
   dashboard.hidden = false;
   dashboardConfirmed = true;
   syncControls();
@@ -362,6 +371,26 @@ login?.addEventListener("submit", async (event) => {
   }
 });
 
+document.querySelector("[data-owner-recover]")?.addEventListener("click", async () => {
+  if (!(login instanceof HTMLFormElement) || authBusy) return;
+  const email = String(new FormData(login).get("email") || "").trim();
+  if (!email) {
+    setStatus("Enter the owner email first.");
+    document.querySelector("#owner-email")?.focus();
+    return;
+  }
+  setAuthBusy(true);
+  setStatus("Sending a Netlify Identity password reset email…");
+  try {
+    await requestPasswordRecovery(email);
+    setStatus("If that Identity account exists, Netlify sent a password reset email.");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "The password reset email could not be sent.");
+  } finally {
+    setAuthBusy(false);
+  }
+});
+
 invite?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!(invite instanceof HTMLFormElement) || authBusy || !inviteToken) return;
@@ -376,6 +405,26 @@ invite?.addEventListener("submit", async (event) => {
     setStatus("Account created and signed in.");
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "The invitation could not be accepted.");
+  } finally {
+    setAuthBusy(false);
+  }
+});
+
+recovery?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!(recovery instanceof HTMLFormElement) || authBusy) return;
+  const password = String(new FormData(recovery).get("password") || "");
+  const epoch = ++authEpoch;
+  setAuthBusy(true);
+  setStatus("Saving your new Netlify Identity password…");
+  try {
+    await updateUser({ password });
+    if (!await loadDashboard(epoch)) {
+      throw new Error("The password was saved, but the account is not authorized as an owner yet.");
+    }
+    setStatus("Password updated. Signed in.");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "The password could not be updated.");
   } finally {
     setAuthBusy(false);
   }
@@ -519,13 +568,22 @@ async function initializeIdentity() {
       inviteToken = callback.token;
       if (login instanceof HTMLFormElement) login.hidden = true;
       if (invite instanceof HTMLFormElement) invite.hidden = false;
+      if (recovery instanceof HTMLFormElement) recovery.hidden = true;
       setStatus("Choose a password to accept your owner invitation.");
+      return;
+    }
+    if (callback?.type === "recovery") {
+      if (login instanceof HTMLFormElement) login.hidden = true;
+      if (invite instanceof HTMLFormElement) invite.hidden = true;
+      if (recovery instanceof HTMLFormElement) recovery.hidden = false;
+      setStatus("Set a new password for your owner account.");
       return;
     }
     const authenticated = await loadDashboard(initialEpoch);
     if (initialEpoch !== authEpoch || authenticated) return;
     if (login instanceof HTMLFormElement) login.hidden = false;
     if (invite instanceof HTMLFormElement) invite.hidden = true;
+    if (recovery instanceof HTMLFormElement) recovery.hidden = true;
     setStatus("Sign in with your Netlify Identity owner account.");
   } catch (error) {
     if (initialEpoch !== authEpoch) return;

@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { analyzeFitWithAI, fitSources, FitAnalysisError, jobPassages,
   validateClassification, validateModelAssessment } from "../src/server/fit-ai.mjs";
-import { handleFitAnalysis } from "../functions/check-nicos-fit.mjs";
+import fitHandler, { handleFitAnalysis } from "../functions/check-nicos-fit.mjs";
 import { summarizeFit } from "../src/scripts/fit-summary.mjs";
 import { resetOpenAICreditsCircuit } from "../src/server/openai-credits.mjs";
 
@@ -346,6 +346,16 @@ test("punctuated concept keys are normalized without losing technology distincti
   const classified = validateClassification(payload, description);
   assert.deepEqual(classified.map((entry) => entry.normalizedKey), ["c++", "c#", "java / spring boot"]);
   assert.deepEqual(classified.map((entry) => entry.id), ["requirement-1", "requirement-2", "requirement-3"]);
+});
+
+test("deployed Fit handler begins a streaming JSON response immediately", async () => {
+  const response = await fitHandler(new Request(
+    "https://portfolio.test/.netlify/functions/check-nicos-fit",
+  ));
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.ok(response.body instanceof ReadableStream);
+  const payload = await response.json();
+  assert.equal(payload.error, "Method not allowed.");
 });
 
 test("the complete pasted TCS description produces a report with all criteria assessed once", async (t) => {

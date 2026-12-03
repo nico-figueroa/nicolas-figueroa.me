@@ -324,7 +324,7 @@ export async function analyzeFitWithAI(jobDescription, {
   if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey) || !/^[a-z0-9._-]{1,80}$/i.test(model)) {
     throw new FitAnalysisError("configuration", "AI fit analysis is not configured. Please contact the site owner.", 503);
   }
-  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(45_000) };
+  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(50_000) };
   const passages = jobPassages(jobDescription);
   const classified = validateClassification(await requestStructured("classification", classificationSchema(passages),
     classificationInstructions, { jobDescription, passages }, options), jobDescription);

@@ -18,7 +18,7 @@ test("API response parser explains HTML responses without JSON parse errors", as
 
   await assert.rejects(
     () => readApiResponse(response),
-    /Start the site with `npm run dev`/,
+    /did not return a JSON response/,
   );
 });
 
@@ -29,4 +29,11 @@ test("API response parser reports JSON endpoint errors", async () => {
   });
 
   await assert.rejects(() => readApiResponse(response), /Try again/);
+});
+
+test("streamed JSON errors are surfaced even when the transport status is 200", async () => {
+  const response = new Response(`\n\n${JSON.stringify({ error: "Streaming failed." })}`, {
+    headers: { "content-type": "application/json" },
+  });
+  await assert.rejects(() => readApiResponse(response), /Streaming failed/);
 });

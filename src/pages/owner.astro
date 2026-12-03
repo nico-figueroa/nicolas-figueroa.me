@@ -41,6 +41,12 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         />
       </div>
       <button class="button button-primary" type="submit">Sign in</button>
+      <button class="button button-secondary" type="button" data-owner-recover>
+        Email a password reset link
+      </button>
+      <p class="text-sm text-[var(--muted)]">
+        First-time access requires a Netlify Identity invitation. The invitation link brings you here to choose a password; no password is created from this sign-in form.
+      </p>
     </form>
 
     <form class="mt-6 max-w-xl space-y-4" data-owner-invite hidden>
@@ -55,6 +61,20 @@ import SiteLayout from "../layouts/SiteLayout.astro";
         required
       />
       <button class="button button-primary" type="submit">Accept invitation</button>
+    </form>
+
+    <form class="mt-6 max-w-xl space-y-4" data-owner-recovery hidden>
+      <label class="font-medium" for="owner-recovery-password">Set a new password</label>
+      <input
+        class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
+        id="owner-recovery-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
+        required
+      />
+      <button class="button button-primary" type="submit">Save new password</button>
     </form>
 
     <section class="mt-10" data-owner-dashboard aria-labelledby="owner-dashboard-title" hidden>

@@ -11,9 +11,13 @@ test("owner UI uses Netlify Identity for password sign-in and invitation accepta
   assert.match(page, /name="email"/);
   assert.match(page, /data-owner-invite/);
   assert.match(page, /Choose a password/);
+  assert.match(page, /data-owner-recovery/);
+  assert.match(page, /Email a password reset link/);
   assert.doesNotMatch(page, /owner-verify|one-time-code|owner-auth/);
   assert.match(script, /handleAuthCallback/);
   assert.match(script, /acceptInvite/);
+  assert.match(script, /requestPasswordRecovery/);
+  assert.match(script, /updateUser/);
   assert.match(script, /identityLogout/);
   assert.doesNotMatch(script, /owner-auth|OWNER_AUTH_SECRET|Brevo|challengeId/);
 });
@@ -23,4 +27,22 @@ test("owner controls remain hidden until the authenticated dashboard is confirme
   assert.match(script, /!dashboardConfirmed \|\| authBusy \|\| signingOut \|\| controlBusy/);
   assert.match(script, /response\.status === 403/);
   assert.match(script, /owner role/);
+});
+
+test("Identity recovery and invite hashes route from the landing page to owner setup", async () => {
+  const callback = await readFile(
+    new URL("../public/scripts/identity-callback.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(callback, /recovery_token/);
+  assert.match(callback, /invite_token/);
+  assert.match(callback, /`\/owner\/\$\{window\.location\.hash\}`/);
+
+  const event = await readFile(
+    new URL("../functions/identity.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(event, /userSignup/);
+  assert.match(event, /userLogin/);
+  assert.match(event, /roles: \["owner"\]/);
 });
