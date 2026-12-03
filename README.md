@@ -70,6 +70,9 @@ establish whether the portfolio site is already deployed or claim readiness.
 - Netlify static hosting and Node.js Functions are configured in
   `netlify.toml`; deployment of these changes has not been validated.
 - Microsoft SQL Server/Azure SQL access uses the `mssql` Node package.
+- An isolated TypeScript Azure Functions v4 backend is available in
+  `azure-functions/`. It exposes CORS-restricted, read-only sample endpoints so
+  a browser never receives SQL credentials or connects directly to Azure SQL.
 - OpenAI API and Brevo email are optional external providers. No provider
   account/billing behavior is verified here.
 
@@ -82,6 +85,8 @@ establish whether the portfolio site is already deployed or claim readiness.
   adaptation modules.
 - `functions/` — Netlify Function entry points, also wired into local Astro
   development by `astro.config.mjs`.
+- `azure-functions/` — isolated Node.js 22 Azure Functions API, database
+  helper, tests, local settings example, and deployment guide.
 - `data/` and `scripts/` — corpus artifacts and Python preparation tools;
   `scripts/load-guide-vectors.mjs` also provides `--check` for offline artifact
   validation and a guarded `--load --confirm-empty-guide-table` CLI. The current
@@ -119,6 +124,11 @@ browser.
 - Azure SQL: `AZURE_SQL_SERVER`, `AZURE_SQL_DATABASE`, `AZURE_SQL_USER`,
   `AZURE_SQL_PASSWORD`. TLS encryption is required; do not set
   `AZURE_SQL_TRUST_SERVER_CERTIFICATE=true` or `AZURE_SQL_ENCRYPT=false`.
+- Azure Functions bridge: `AZURE_SQL_RUNTIME_USER`,
+  `AZURE_SQL_RUNTIME_PASSWORD`, `API_ALLOWED_ORIGIN`,
+  `PUBLIC_AZURE_FUNCTION_BASE_URL`, `AZURE_FUNCTION_APP_NAME`, and
+  `AZURE_FUNCTION_RESOURCE_GROUP`. Only the `PUBLIC_` URL is safe to expose
+  to the browser. Runtime database credentials remain Function App settings.
 - Response-linked feedback: `INTERACTION_ID_SECRET` (server-only random key,
   at least 32 bytes).
 - Owner dashboard: `OWNER_USERNAME`, `OWNER_PASSWORD_HASH` (salted scrypt
@@ -147,6 +157,10 @@ and vector loading are already complete; do not repeat them. Do not create Azure
 resources/firewall rules or deploy/activate services without separate approval
 and the prerequisites documented there, including a least-privilege runtime SQL
 identity.
+
+For the Azure Functions bridge, follow
+[azure-functions/README.md](./azure-functions/README.md). The backend is a
+separate deployment unit and is not activated by the Netlify build.
 
 ## Build and tests
 

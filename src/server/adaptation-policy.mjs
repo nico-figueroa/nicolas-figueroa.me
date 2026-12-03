@@ -1,3 +1,7 @@
+// Adaptation policy and evaluation logic for experiment promotion decisions
+// This module defines the adaptation policy and provides functions to evaluate
+// whether an experiment meets the criteria for promotion based on the policy.
+
 export const ADAPTATION_POLICY = Object.freeze({
   windowDays: 28,
   minimumResponsesPerArm: 600,
@@ -11,16 +15,17 @@ export const ADAPTATION_POLICY = Object.freeze({
   maximumPromotionsPerModulePerWindow: 1,
 });
 
-const WILSON_Z_995 = 2.807033768343804;
-const ARM_KEYS = ["responses", "votes", "upVotes", "halves"];
-const HALF_KEYS = ["responses", "votes", "upVotes"];
+const WILSON_Z_995 = 2.807033768343804; // Z-score for 99.5% confidence level
+const ARM_KEYS = ["responses", "votes", "upVotes", "halves"]; // Expected keys for an arm object
+const HALF_KEYS = ["responses", "votes", "upVotes"]; // Expected keys for a half object
 const QUALITY_KEYS = [
   "boundedCandidate",
   "factsUnchanged",
   "provenanceValid",
   "retrievalQualityPassed",
-];
+]; // Expected keys for the quality object of an experiment
 
+// Utility functions for validating the structure and counts of experiment data
 function hasExactKeys(value, expected) {
   return value
     && typeof value === "object"
@@ -28,11 +33,13 @@ function hasExactKeys(value, expected) {
     && Object.keys(value).sort().join(",") === [...expected].sort().join(",");
 }
 
+// Utility function for computing the Wilson score interval for a given number of successes and trials
 function validCounts(counts, keys) {
   return hasExactKeys(counts, keys)
     && keys.every((key) => Number.isSafeInteger(counts[key]) && counts[key] >= 0);
 }
 
+// Utility function for validating an arm object against the expected structure and counts of responses, votes, and upVotes within each half
 function wilsonInterval(successes, trials) {
   const proportion = successes / trials;
   const zSquared = WILSON_Z_995 ** 2;
@@ -43,6 +50,7 @@ function wilsonInterval(successes, trials) {
   return { lower: center - margin, upper: center + margin };
 }
 
+// Utility function for validating the structure and counts of an experiment's quality object
 function validArm(arm) {
   if (
     !hasExactKeys(arm, ARM_KEYS)
@@ -70,10 +78,12 @@ function validArm(arm) {
     && arm.halves.reduce((sum, half) => sum + half.upVotes, 0) === arm.upVotes;
 }
 
+// Utility function for generating a rejection result with a specified reason
 function rejection(reason) {
   return { eligible: false, reason };
 }
 
+// Main function for evaluating whether an experiment meets the adaptation promotion criteria
 export function evaluateAdaptationPromotion(experiment) {
   if (
     !hasExactKeys(experiment, [

@@ -1,3 +1,6 @@
+// Guide synthesis logic for generating answers based on supplied evidence
+// This module defines the function for synthesizing guide answers using OpenAI's API based on supplied evidence
+
 import { openAIEnabled, stopOpenAIForProcess } from "./openai-credits.mjs";
 import { GUIDE_EXCERPT_LENGTH } from "./guide-sql.mjs";
 

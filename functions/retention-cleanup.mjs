@@ -1,5 +1,9 @@
+// Retention cleanup logic for pruning old portfolio records from the database
+// This module defines the function for running the retention cleanup and handling its results
+
 import { getSqlPool } from "../src/server/sql.mjs";
 
+// Utility function for executing the retention cleanup query and validating its results
 export async function runRetentionCleanup({ getPool = getSqlPool, log = console } = {}) {
   try {
     const result = await (await getPool()).request().query("EXEC dbo.PrunePortfolioRecords @BatchSize = 100;");
@@ -17,6 +21,7 @@ export async function runRetentionCleanup({ getPool = getSqlPool, log = console 
   }
 }
 
+// Default handler for invoking the retention cleanup function
 export default async function handler() {
   await runRetentionCleanup();
 }

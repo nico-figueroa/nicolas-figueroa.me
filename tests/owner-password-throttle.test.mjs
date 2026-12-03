@@ -1,3 +1,4 @@
+// Tests for the owner password throttle mechanism, ensuring independent SQL store instances share the account lock and recover after expiry
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scryptSync } from "node:crypto";

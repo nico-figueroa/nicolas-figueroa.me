@@ -4,10 +4,10 @@ import { guideProvenanceValid } from "./guide-sql.mjs";
 import { getSqlPool, sql } from "./sql.mjs";
 import { RESPONSE_ID_TTL_SECONDS } from "./interactions.mjs";
 
-const DAY = 86_400_000;
-const WINDOW = ADAPTATION_POLICY.windowDays * DAY;
-const BASELINE = 5;
-const CANDIDATE = 3;
+const DAY = 86_400_000; // Number of milliseconds in a day
+const WINDOW = ADAPTATION_POLICY.windowDays * DAY; // Duration of the adaptation policy window in milliseconds
+const BASELINE = 5; // Baseline arm identifier or value
+const CANDIDATE = 3; // Candidate arm identifier or value
 
 // An operator attests that the fixed candidate passed a reviewed retrieval
 // evaluation. This flag is not evidence that SQL or the provider was tested.
@@ -22,6 +22,7 @@ function emptyArm() {
   ] };
 }
 
+// Constructs an empty arm structure with response and vote counts initialized to zero
 export function experimentEvidence(responseRows, voteRows, state, now, quality) {
   const arms = { B: emptyArm(), C: emptyArm() };
   for (const row of responseRows) {
@@ -55,6 +56,7 @@ export function experimentEvidence(responseRows, voteRows, state, now, quality) 
   };
 }
 
+// Creates a guide adaptation store with transaction management and state handling
 export function createGuideAdaptationStore({
   getPool = getSqlPool,
   driver = sql,

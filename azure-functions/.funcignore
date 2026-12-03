@@ -1,0 +1,7 @@
+node_modules/typescript/
+node_modules/tsx/
+node_modules/rimraf/
+tests/
+src/
+tsconfig.json
+*.log
