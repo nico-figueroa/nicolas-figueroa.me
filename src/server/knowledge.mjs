@@ -1,6 +1,10 @@
 import corpus from "../../data/corpus.json" with { type: "json" };
 import metadata from "../../data/metadata.json" with { type: "json" };
 import embeddings from "../../data/embeddings.json" with { type: "json" };
+import {
+  openAIEnabled,
+  stopOpenAIForProcess,
+} from "./openai-credits.mjs";
 
 const STOP_WORDS = new Set([
   "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "does",
@@ -82,6 +86,7 @@ async function requestEmbedding(query, apiKey, model) {
     signal: AbortSignal.timeout(8_000),
   });
   if (!response.ok) {
+    stopOpenAIForProcess(response.status);
     throw new Error(`Embedding service returned HTTP ${response.status}.`);
   }
   const payload = await response.json();
@@ -94,7 +99,7 @@ async function requestEmbedding(query, apiKey, model) {
 
 export async function retrieveEvidence(query, apiKey = "") {
   const hasVectors = embeddings.embeddings.length > 0;
-  if (!hasVectors || !apiKey) {
+  if (!hasVectors || !apiKey || !openAIEnabled()) {
     return { evidence: rankDocuments(query), searchMode: "lexical" };
   }
   try {
@@ -108,7 +113,12 @@ export async function retrieveEvidence(query, apiKey = "") {
       searchMode: "embeddings",
     };
   } catch {
-    return { evidence: rankDocuments(query), searchMode: "lexical-fallback" };
+    const creditsOnlyEnabled = openAIEnabled();
+    return {
+      evidence: rankDocuments(query),
+      searchMode: "lexical-fallback",
+      stopOpenAI: !creditsOnlyEnabled,
+    };
   }
 }
 
@@ -149,7 +159,10 @@ function extractOutputText(payload) {
     .join("");
 }
 
-export async function generateGroundedAnswer(query, evidence, apiKey, searchMode) {
+export async function generateGroundedAnswer(query, evidence, apiKey, searchMode, isEnabled = openAIEnabled) {
+  if (!isEnabled()) {
+    throw new Error("OpenAI spending controls are unavailable.");
+  }
   const allowedIds = new Set(evidence.map((item) => item.id));
   const context = evidence.map(({ id, title, text, source }) => ({
     id,
@@ -193,6 +206,7 @@ export async function generateGroundedAnswer(query, evidence, apiKey, searchMode
     signal: AbortSignal.timeout(12_000),
   });
   if (!response.ok) {
+    stopOpenAIForProcess(response.status);
     throw new Error(`Answer service returned HTTP ${response.status}.`);
   }
   const payload = await response.json();

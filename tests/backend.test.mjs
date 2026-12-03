@@ -21,10 +21,20 @@ function jsonRequest(url, payload, headers = {}) {
   });
 }
 
+function enableFreeCreditsOnly(t) {
+  const previous = process.env.OPENAI_FREE_CREDITS_ONLY;
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPENAI_FREE_CREDITS_ONLY;
+    else process.env.OPENAI_FREE_CREDITS_ONLY = previous;
+  });
+}
+
 function pythonFitOptions() {
   const source = fitSources.find((item) => item.title === "Python");
   return {
     apiKey: "test-key",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (_url, init) => {
       const request = JSON.parse(init.body);
       const result = request.text.format.name === "fit_classification"
@@ -233,7 +243,7 @@ test("Guide and Fit cite projects, commercial outputs, and corpus recognition us
   assert.doesNotMatch(JSON.stringify(fitSources), /github\.com\/nico-figueroa\/Nauta/i);
 });
 
-test("Guide returns evidence-only fallback with the required response fields", async () => {
+test("Guide returns direct resources without local retrieval when Netlify Database is unavailable", async () => {
   const response = await handleGuide(
     jsonRequest("/guide", { question: "What AI engineering work uses RAG and Azure?" }),
     { ip: "guide-test-evidence-only" },
@@ -242,14 +252,17 @@ test("Guide returns evidence-only fallback with the required response fields", a
   const payload = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(payload.aiStatus, "disabled");
+  assert.equal(payload.aiStatus, "unavailable");
   assert.ok(payload.answer);
-  assert.ok(payload.supportingEvidence.length > 0);
+  assert.equal(payload.supportingEvidence.length, 0);
   assert.ok(payload.citations.every((item) =>
     item.url.startsWith("https://") || item.url.startsWith("/"),
   ));
-  assert.ok(payload.sources.length > 0);
-  assert.ok(payload.suggestedQuestions.length > 0);
+  assert.deepEqual(payload.citations.map((item) => item.title), ["Resume", "Projects", "Experience"]);
+  assert.deepEqual(payload.sources, payload.citations);
+  assert.deepEqual(payload.suggestedQuestions, []);
+  assert.equal(payload.searchMode, "netlify-postgres-unavailable");
+  assert.match(payload.notice, /No local retrieval or AI request was used/);
 });
 
 test("Guide rejects invalid JSON and oversized questions", async () => {
@@ -272,7 +285,7 @@ test("Guide rejects invalid JSON and oversized questions", async () => {
   assert.equal(oversized.status, 400);
 });
 
-test("Guide reports invalid OpenAI configuration without exposing the value", async () => {
+test("Guide does not inspect or expose OpenAI configuration while SQL retrieval is unavailable", async () => {
   const response = await handleGuide(
     jsonRequest("/guide", { question: "What projects involve RAG and Azure?" }),
     { ip: "guide-test-invalid-config" },
@@ -281,8 +294,9 @@ test("Guide reports invalid OpenAI configuration without exposing the value", as
   const payload = await response.json();
 
   assert.equal(payload.aiStatus, "unavailable");
-  assert.match(payload.notice, /OPENAI_API_KEY is invalid/);
+  assert.match(payload.notice, /Netlify Database retrieval is not configured/);
   assert.doesNotMatch(JSON.stringify(payload), /invalid\\nkey-value/);
+  assert.doesNotMatch(JSON.stringify(payload), /OPENAI_API_KEY is invalid/);
 });
 
 test("Fit analysis exposes its formula, documented signals, gaps, and estimate label", () => {
@@ -402,7 +416,8 @@ Experience in litigation and contract drafting preferred.`);
   }
 });
 
-test("Fit endpoint validates requests and returns the documented result shape", async () => {
+test("Fit endpoint validates requests and returns the documented result shape", async (t) => {
+  enableFreeCreditsOnly(t);
   const response = await handleFitAnalysis(jsonRequest("/fit", {
     jobDescription: "Looking for Python skills and systems thinking.",
   }), { ip: "fit-test-response-shape" }, pythonFitOptions());
@@ -490,7 +505,8 @@ test("Fit justifies equivalent skills and adjacent frameworks without duplicate 
   assert.ok(result.supportedRequirements.every((item) => item.evidence));
 });
 
-test("Fit endpoint accepts a bounded text file upload", async () => {
+test("Fit endpoint accepts a bounded text file upload", async (t) => {
+  enableFreeCreditsOnly(t);
   const form = new FormData();
   form.append("file", new Blob([
     "Looking for Python, automation, and systems engineering experience.",
@@ -603,7 +619,13 @@ test("input handling strips control characters and bounds requests", () => {
   assert.equal(consumeRateLimit("rate-limit-cap-test", start).allowed, false);
 });
 
-test("generated Guide answers accept only retrieved citation identifiers", async () => {
+test("generated Guide answers accept only retrieved citation identifiers", async (t) => {
+  const previousCreditsOnly = process.env.OPENAI_FREE_CREDITS_ONLY;
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    if (previousCreditsOnly === undefined) delete process.env.OPENAI_FREE_CREDITS_ONLY;
+    else process.env.OPENAI_FREE_CREDITS_ONLY = previousCreditsOnly;
+  });
   const evidence = [{
     id: "profile-001",
     title: "Profile",
@@ -627,6 +649,7 @@ test("generated Guide answers accept only retrieved citation identifiers", async
       evidence,
       "test-api-key-not-sent",
       "embeddings",
+      () => true,
     );
     assert.equal(result.aiStatus, "generated");
     assert.doesNotMatch(result.answer, /\[profile-001\]/);
@@ -661,6 +684,7 @@ test("generated Guide answers accept only retrieved citation identifiers", async
       evidence,
       "test-api-key-not-sent",
       "lexical",
+      () => true,
     ));
   } finally {
     invalidFetch.mock.restore();

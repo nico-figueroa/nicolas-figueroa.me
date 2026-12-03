@@ -1,5 +1,12 @@
 # Technical Specification
 
+> **Historical specification:** This document still describes the former
+> local-JSON Guide retrieval path. The current implementation retrieves Guide
+> vectors from Netlify Database and returns resource links on failure; it does not
+> return local excerpts as fallback. See [implemented architecture](./ARCHITECTURE.md)
+> and [current architecture](./ARCHITECTURE.md) before relying on
+> older requirements below.
+
 ## Frontend Requirements
 
 ### Astro

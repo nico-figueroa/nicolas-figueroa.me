@@ -1,6 +1,7 @@
 ---
 // FitForm.astro - Displays a form for checking Nico's fit for a job description.
 import ResponsiveCard from "./ResponsiveCard.astro";
+import ResponseFeedback from "./ResponseFeedback.astro";
 ---
 
 <form class="mt-10 w-full min-w-0 space-y-4" data-fit-form>
@@ -54,7 +55,8 @@ import ResponsiveCard from "./ResponsiveCard.astro";
     </div>
     <p class="text-sm text-[var(--muted)]" id="fit-help">
       OpenAI receives the extracted job-description text and public portfolio evidence to classify requirements and assess fit. Code validates evidence references and calculates the score.
-      AI assessments can be wrong; this is an evidence-coverage estimate, not a hiring decision. Analysis may take up to a minute and requires the AI service to be available.
+      AI assessments can be wrong; this is an evidence-coverage estimate, not a hiring decision. Analysis usually takes one to three minutes and requires the AI service to be available.
+      Completed analyses are kept in this browser tab's session storage so you can reopen them; they are cleared when the browser session ends.
       Do not submit confidential or sensitive information.
       See the <a class="text-[var(--accent)] underline" href="/privacy-policy/">Privacy Policy</a> for processing and retention details.
     </p>
@@ -65,6 +67,12 @@ import ResponsiveCard from "./ResponsiveCard.astro";
     <p aria-live="polite" data-fit-status></p>
   </div>
 </form>
+
+<section class="session-history mt-8 w-full min-w-0" data-fit-history hidden aria-labelledby="fit-history-heading">
+  <h2 class="text-lg font-semibold" id="fit-history-heading">Analyses this session</h2>
+  <p class="mt-1 text-sm text-[var(--muted)]">Stored only in this browser session. Select one to reopen it.</p>
+  <ul class="mt-3 space-y-2" data-fit-history-list></ul>
+</section>
 
 <section class="report-grid mt-10 w-full min-w-0 break-words scroll-mt-6" data-fit-results hidden aria-live="polite">
   <div class="report-span rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5" data-fit-summary>
@@ -149,12 +157,20 @@ import ResponsiveCard from "./ResponsiveCard.astro";
     <p class="mt-2 leading-7 text-[var(--muted)]">Benefits, employer commentary and application information are classified separately and never scored.</p>
     <ul class="mt-3 list-inside list-disc space-y-2" data-fit-excluded></ul>
   </ResponsiveCard>
+  <div class="report-span">
+    <ResponseFeedback module="fit" />
+  </div>
 </section>
 
 <script>
   import { readApiResponse } from "../scripts/api-response.mjs";
   import { summarizeFit } from "../scripts/fit-summary.mjs";
   import { startFitProgress } from "../scripts/fit-progress.mjs";
+  import {
+    createSessionHistory,
+    FIT_HISTORY_KEY,
+    renderSessionHistory,
+  } from "../scripts/session-history.mjs";
 
   const form = document.querySelector("[data-fit-form]");
   const mode = document.querySelector("#fit-input-mode");
@@ -165,6 +181,9 @@ import ResponsiveCard from "./ResponsiveCard.astro";
   const spinner = document.querySelector("[data-fit-spinner]");
   const results = document.querySelector("[data-fit-results]");
   const submitButton = form?.querySelector("[data-fit-submit]");
+  const historySection = document.querySelector("[data-fit-history]");
+  const historyList = document.querySelector("[data-fit-history-list]");
+  const history = createSessionHistory(FIT_HISTORY_KEY);
 
   function updateInputMode() {
     if (!(mode instanceof HTMLSelectElement)
@@ -191,7 +210,7 @@ import ResponsiveCard from "./ResponsiveCard.astro";
   mode?.addEventListener("change", updateInputMode);
   updateInputMode();
 
-  function fillList(selector, values, formatValue = (value) => value) {
+  function fillList<T>(selector: string, values: T[], formatValue: (value: T) => string = (value) => String(value)) {
     const list = results?.querySelector(selector);
     if (!list) return;
     list.replaceChildren();
@@ -201,6 +220,232 @@ import ResponsiveCard from "./ResponsiveCard.astro";
       list.append(item);
     }
   }
+
+  type SavedFitEntry = { id: string; label: string; payload: any };
+
+  // Renders a Fit report into the results area. Used for new and reopened analyses.
+  function renderFitReport(payload: any) {
+    if (!(results instanceof HTMLElement)) throw new Error("The Fit results area is unavailable.");
+    const gapCount = results.querySelector("[data-fit-gap-count]");
+    const summaryTime = results.querySelector("[data-fit-summary-time]");
+    const summaryParagraph = results.querySelector("[data-fit-summary-paragraph]");
+    if (!gapCount || !summaryTime || !summaryParagraph) {
+      throw new Error("The Fit summary area is unavailable.");
+    }
+    const reportSummary = summarizeFit(payload);
+    gapCount.textContent = String(reportSummary.gapCount);
+    summaryTime.textContent = reportSummary.learningTime;
+    summaryParagraph.textContent = reportSummary.paragraph;
+    results.querySelectorAll("details[data-report-section]").forEach((section) => {
+      if (section instanceof HTMLDetailsElement) section.open = false;
+    });
+    const score = results.querySelector("[data-fit-score]");
+    const explanation = results.querySelector("[data-fit-explanation]");
+    const source = results.querySelector("[data-fit-source]");
+    const growthLabel = results.querySelector("[data-fit-growth-label]");
+    const growthBasis = results.querySelector("[data-fit-growth-basis]");
+    const growthLevels = results.querySelector("[data-fit-growth-levels]");
+    if (!score || !explanation || !(source instanceof HTMLAnchorElement) || !(growthLabel instanceof HTMLElement)
+      || !(growthBasis instanceof HTMLElement)
+      || !(growthLevels instanceof HTMLElement)) {
+      throw new Error("The Fit results area is unavailable.");
+    }
+    growthLabel.textContent = payload.growthProjection.label;
+    score.textContent = `${payload.matchScore}%`;
+    explanation.textContent = payload.scoreExplanation;
+    const assessment = results.querySelector("[data-fit-requirements]");
+    const validation = results.querySelector("[data-fit-validation]");
+    if (!(assessment instanceof HTMLElement) || !(validation instanceof HTMLElement)
+      || !payload.validation?.passed || !Array.isArray(payload.requirements)) {
+      throw new Error("The assessment did not pass its consistency checks.");
+    }
+    validation.textContent = `Validation checks passed: ${payload.validation.checks.join("; ")}. Semantic judgments are AI-generated, not independently guaranteed.`;
+    assessment.replaceChildren();
+    for (const requirement of payload.requirements) {
+      const card = document.createElement("details");
+      card.className = "responsive-card report-section rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5";
+      card.dataset.reportSection = "";
+      const summary = document.createElement("summary");
+      const heading = document.createElement("h3");
+      heading.className = "font-semibold";
+      heading.textContent = requirement.label;
+      const chevron = document.createElement("span");
+      chevron.className = "card-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      summary.append(heading, chevron);
+      const body = document.createElement("div");
+      body.className = "card-content";
+      const fields = document.createElement("dl");
+      fields.className = "space-y-3 text-sm leading-6";
+      for (const [label, value] of [
+        ["Requirement", requirement.label],
+        ["Original wording", requirement.sourceText],
+        ["Category", requirement.category],
+        ["Importance", requirement.importance || "Role criterion"],
+        ["Evidence Found", requirement.evidence],
+        ["Evidence Type", requirement.evidenceType],
+        ["Confidence", `${Math.round(requirement.confidence * 100)}%`],
+        ["Result", requirement.result],
+      ]) {
+        const term = document.createElement("dt");
+        term.className = "font-semibold";
+        term.textContent = label;
+        const definition = document.createElement("dd");
+        definition.textContent = value;
+        fields.append(term, definition);
+      }
+      body.append(fields);
+      const citations = document.createElement("ul");
+      citations.className = "mt-3 space-y-2";
+      for (const record of requirement.sources) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = record.url;
+        link.textContent = `${record.kind}: ${record.title}`;
+        link.className = "text-sm text-[var(--accent)] underline";
+        item.append(link);
+        if (record.quote) {
+          const quote = document.createElement("blockquote");
+          quote.className = "mt-1 text-sm text-[var(--muted)]";
+          quote.textContent = record.quote;
+          item.append(quote);
+        }
+        citations.append(item);
+      }
+      body.append(citations);
+      card.append(summary, body);
+      assessment.append(card);
+    }
+    source.href = payload.source;
+    source.textContent = "Source profile";
+    fillList("[data-fit-skills]", payload.relevantSkills);
+    fillList("[data-fit-excluded]", payload.excludedContent || [],
+      (item: { category: string, sourceText: string, reason: string }) => `${item.category}: ${item.sourceText} — ${item.reason}`);
+    fillList(
+      "[data-fit-transferable]",
+      payload.transferableCapabilities,
+      (item: { label: string, result: string, evidence: string }) => `${item.label} — ${item.result}: ${item.evidence}`,
+    );
+    fillList(
+      "[data-fit-supported]",
+      payload.supportedRequirements,
+      (item: { label: string, matchType: string, evidence: string }) => `${item.label} — ${item.matchType}: ${item.evidence}`,
+    );
+    fillList(
+      "[data-fit-partial]",
+      payload.partiallySupportedRequirements || [],
+      (item: { label: string, evidence: string }) => `${item.label} — ${item.evidence}`,
+    );
+    fillList("[data-fit-experience]", payload.relevantExperience);
+    fillList("[data-fit-gaps]", payload.potentialGaps);
+    fillList("[data-fit-domain-gaps]", payload.domainGaps, (item: { label: string, evidence: string }) => `${item.label} — ${item.evidence}`);
+    const projects = results.querySelector("[data-fit-projects]");
+    if (!(projects instanceof HTMLUListElement)) {
+      throw new Error("The Fit projects area is unavailable.");
+    }
+    projects.replaceChildren();
+    for (const project of payload.relevantProjects || []) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = project.source;
+      link.textContent = `${project.name} — ${project.reason}`;
+      link.className = "text-[var(--accent)] underline";
+      item.append(link);
+      projects.append(item);
+    }
+    const recommendations = results.querySelector("[data-fit-recommendations]");
+    if (!(recommendations instanceof HTMLUListElement)) {
+      throw new Error("The Fit recommendations area is unavailable.");
+    }
+    recommendations.replaceChildren();
+    for (const recommendation of payload.recommendedContent || []) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = recommendation.url;
+      link.textContent = recommendation.title;
+      link.className = "text-[var(--accent)] underline";
+      item.append(link);
+      recommendations.append(item);
+    }
+    growthBasis.textContent = payload.growthProjection.basis;
+    growthLevels.replaceChildren();
+    for (const level of payload.growthProjection.levels || []) {
+      const card = document.createElement("details");
+      card.className = "responsive-card report-section rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5";
+      card.dataset.reportSection = "";
+      const summary = document.createElement("summary");
+      const heading = document.createElement("h3");
+      heading.className = "text-lg font-semibold";
+      heading.textContent = level.label;
+      const chevron = document.createElement("span");
+      chevron.className = "card-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      summary.append(heading, chevron);
+      const content = document.createElement("div");
+      content.className = "card-content";
+      const target = document.createElement("p");
+      target.className = "mt-1 text-sm text-[var(--muted)]";
+      target.textContent = level.target;
+      const overall = document.createElement("p");
+      overall.className = "mt-3 font-medium text-[var(--accent)]";
+      overall.textContent = `All identified skills: ${level.overall.time}`;
+      const skills = document.createElement("ul");
+      skills.className = "mt-3 space-y-2 text-sm text-[var(--muted)]";
+      for (const item of level.skills) {
+        const entry = document.createElement("li");
+        const name = document.createElement("strong");
+        name.className = "text-[var(--text)]";
+        name.textContent = `${item.skill}: `;
+        entry.append(name, document.createTextNode(item.time));
+        skills.append(entry);
+      }
+      content.append(target, overall, skills);
+      card.append(summary, content);
+      growthLevels.append(card);
+    }
+    results.hidden = false;
+  }
+
+  function refreshHistory(activeId?: string) {
+    if (!(historySection instanceof HTMLElement) || !(historyList instanceof HTMLElement)) return;
+    renderSessionHistory(historySection, historyList, history.list(), {
+      activeId,
+      describe: (entry: SavedFitEntry) => Number.isFinite(entry.payload?.matchScore)
+        ? `${entry.payload.matchScore}% evidence coverage`
+        : "",
+      onOpen: openSavedAnalysis,
+    });
+  }
+
+  // Renders first so only reports that pass client validation are saved.
+  function showReport(payload: any, resolveEntryId: () => string) {
+    renderFitReport(payload);
+    const entryId = resolveEntryId();
+    if (typeof payload.interactionId === "string") {
+      document.dispatchEvent(new CustomEvent("response-ready", {
+        detail: { module: "fit", interactionId: payload.interactionId },
+      }));
+    }
+    refreshHistory(entryId);
+    results?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "start",
+    });
+  }
+
+  function openSavedAnalysis(entry: SavedFitEntry) {
+    if (!(status instanceof HTMLElement)) return;
+    if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "fit" } }));
+    try {
+      showReport(entry.payload, () => entry.id);
+      status.textContent = `Showing the saved analysis “${entry.label}” from this session.`;
+    } catch {
+      status.textContent = "That saved analysis could not be displayed. Please run it again.";
+    }
+  }
+
+  refreshHistory();
 
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -215,22 +460,25 @@ import ResponsiveCard from "./ResponsiveCard.astro";
     ) return;
     if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
     if (spinner instanceof HTMLElement) spinner.hidden = false;
-    const stopProgress = startFitProgress((message) => { status.textContent = message; }, mode.value === "url"
+    const stopProgress = startFitProgress((message: string) => { status.textContent = message; }, mode.value === "url"
       ? "Retrieving the public job-description page…"
       : mode.value === "file"
         ? "Reading the job-description file…"
         : "Comparing the job description with documented portfolio evidence…");
     results.hidden = true;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "fit" } }));
     if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
 
     try {
       let request;
+      let submissionLabel;
       if (mode.value === "file") {
         const file = fileField.files?.[0];
         if (!file) throw new Error("Choose a job-description file to upload.");
         const body = new FormData();
         body.append("file", file);
         request = { method: "POST", body };
+        submissionLabel = file.name;
       } else {
         request = {
           method: "POST",
@@ -239,195 +487,13 @@ import ResponsiveCard from "./ResponsiveCard.astro";
             ? { jobDescriptionUrl: urlField.value }
             : { jobDescription: field.value }),
         };
+        submissionLabel = mode.value === "url" ? urlField.value : field.value;
       }
-      const response = await fetch("/.netlify/functions/check-nicos-fit", {
-        ...request,
-      });
+      const response = await fetch("/.netlify/functions/check-nicos-fit", request);
       const payload = await readApiResponse(response);
 
-      const gapCount = results.querySelector("[data-fit-gap-count]");
-      const summaryTime = results.querySelector("[data-fit-summary-time]");
-      const summaryParagraph = results.querySelector("[data-fit-summary-paragraph]");
-      if (!gapCount || !summaryTime || !summaryParagraph) {
-        throw new Error("The Fit summary area is unavailable.");
-      }
-      const reportSummary = summarizeFit(payload);
-      gapCount.textContent = String(reportSummary.gapCount);
-      summaryTime.textContent = reportSummary.learningTime;
-      summaryParagraph.textContent = reportSummary.paragraph;
-      results.querySelectorAll("details[data-report-section]").forEach((section) => {
-        if (section instanceof HTMLDetailsElement) section.open = false;
-      });
-      const score = results.querySelector("[data-fit-score]");
-      const explanation = results.querySelector("[data-fit-explanation]");
-      const source = results.querySelector("[data-fit-source]");
-      const growthLabel = results.querySelector("[data-fit-growth-label]");
-      const growthBasis = results.querySelector("[data-fit-growth-basis]");
-      const growthLevels = results.querySelector("[data-fit-growth-levels]");
-      if (!score || !explanation || !source || !(growthLabel instanceof HTMLElement)
-        || !(growthBasis instanceof HTMLElement)
-        || !(growthLevels instanceof HTMLElement)) {
-        throw new Error("The Fit results area is unavailable.");
-      }
-      growthLabel.textContent = payload.growthProjection.label;
-      score.textContent = `${payload.matchScore}%`;
-      explanation.textContent = payload.scoreExplanation;
-      const assessment = results.querySelector("[data-fit-requirements]");
-      const validation = results.querySelector("[data-fit-validation]");
-      if (!(assessment instanceof HTMLElement) || !(validation instanceof HTMLElement)
-        || !payload.validation?.passed || !Array.isArray(payload.requirements)) {
-        throw new Error("The assessment did not pass its consistency checks.");
-      }
-      validation.textContent = `Validation checks passed: ${payload.validation.checks.join("; ")}. Semantic judgments are AI-generated, not independently guaranteed.`;
-      assessment.replaceChildren();
-      for (const requirement of payload.requirements) {
-        const card = document.createElement("details");
-        card.className = "responsive-card report-section rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5";
-        card.dataset.reportSection = "";
-        const summary = document.createElement("summary");
-        const heading = document.createElement("h3");
-        heading.className = "font-semibold";
-        heading.textContent = requirement.label;
-        const chevron = document.createElement("span");
-        chevron.className = "card-chevron";
-        chevron.setAttribute("aria-hidden", "true");
-        summary.append(heading, chevron);
-        const body = document.createElement("div");
-        body.className = "card-content";
-        const fields = document.createElement("dl");
-        fields.className = "space-y-3 text-sm leading-6";
-        for (const [label, value] of [
-          ["Requirement", requirement.label],
-          ["Original wording", requirement.sourceText],
-          ["Category", requirement.category],
-          ["Importance", requirement.importance || "Role criterion"],
-          ["Evidence Found", requirement.evidence],
-          ["Evidence Type", requirement.evidenceType],
-          ["Confidence", `${Math.round(requirement.confidence * 100)}%`],
-          ["Result", requirement.result],
-        ]) {
-          const term = document.createElement("dt");
-          term.className = "font-semibold";
-          term.textContent = label;
-          const definition = document.createElement("dd");
-          definition.textContent = value;
-          fields.append(term, definition);
-        }
-        body.append(fields);
-        const citations = document.createElement("ul");
-        citations.className = "mt-3 space-y-2";
-        for (const record of requirement.sources) {
-          const item = document.createElement("li");
-          const link = document.createElement("a");
-          link.href = record.url;
-          link.textContent = `${record.kind}: ${record.title}`;
-          link.className = "text-sm text-[var(--accent)] underline";
-          item.append(link);
-          if (record.quote) {
-            const quote = document.createElement("blockquote");
-            quote.className = "mt-1 text-sm text-[var(--muted)]";
-            quote.textContent = record.quote;
-            item.append(quote);
-          }
-          citations.append(item);
-        }
-        body.append(citations);
-        card.append(summary, body);
-        assessment.append(card);
-      }
-      source.href = payload.source;
-      source.textContent = "Source profile";
-      fillList("[data-fit-skills]", payload.relevantSkills);
-      fillList("[data-fit-excluded]", payload.excludedContent || [],
-        (item) => `${item.category}: ${item.sourceText} — ${item.reason}`);
-      fillList(
-        "[data-fit-transferable]",
-        payload.transferableCapabilities,
-        (item) => `${item.label} — ${item.result}: ${item.evidence}`,
-      );
-      fillList(
-        "[data-fit-supported]",
-        payload.supportedRequirements,
-        (item) => `${item.label} — ${item.matchType}: ${item.evidence}`,
-      );
-      fillList(
-        "[data-fit-partial]",
-        payload.partiallySupportedRequirements || [],
-        (item) => `${item.label} — ${item.evidence}`,
-      );
-      fillList("[data-fit-experience]", payload.relevantExperience);
-      fillList("[data-fit-gaps]", payload.potentialGaps);
-      fillList("[data-fit-domain-gaps]", payload.domainGaps, (item) => `${item.label} — ${item.evidence}`);
-      const projects = results.querySelector("[data-fit-projects]");
-      if (!(projects instanceof HTMLUListElement)) {
-        throw new Error("The Fit projects area is unavailable.");
-      }
-      projects.replaceChildren();
-      for (const project of payload.relevantProjects || []) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.href = project.source;
-        link.textContent = `${project.name} — ${project.reason}`;
-        link.className = "text-[var(--accent)] underline";
-        item.append(link);
-        projects.append(item);
-      }
-      const recommendations = results.querySelector("[data-fit-recommendations]");
-      if (!(recommendations instanceof HTMLUListElement)) {
-        throw new Error("The Fit recommendations area is unavailable.");
-      }
-      recommendations.replaceChildren();
-      for (const recommendation of payload.recommendedContent || []) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.href = recommendation.url;
-        link.textContent = recommendation.title;
-        link.className = "text-[var(--accent)] underline";
-        item.append(link);
-        recommendations.append(item);
-      }
-      growthBasis.textContent = payload.growthProjection.basis;
-      growthLevels.replaceChildren();
-      for (const level of payload.growthProjection.levels || []) {
-        const card = document.createElement("details");
-        card.className = "responsive-card report-section rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5";
-        card.dataset.reportSection = "";
-        const summary = document.createElement("summary");
-        const heading = document.createElement("h3");
-        heading.className = "text-lg font-semibold";
-        heading.textContent = level.label;
-        const chevron = document.createElement("span");
-        chevron.className = "card-chevron";
-        chevron.setAttribute("aria-hidden", "true");
-        summary.append(heading, chevron);
-        const content = document.createElement("div");
-        content.className = "card-content";
-        const target = document.createElement("p");
-        target.className = "mt-1 text-sm text-[var(--muted)]";
-        target.textContent = level.target;
-        const overall = document.createElement("p");
-        overall.className = "mt-3 font-medium text-[var(--accent)]";
-        overall.textContent = `All identified skills: ${level.overall.time}`;
-        const skills = document.createElement("ul");
-        skills.className = "mt-3 space-y-2 text-sm text-[var(--muted)]";
-        for (const item of level.skills) {
-          const entry = document.createElement("li");
-          const name = document.createElement("strong");
-          name.className = "text-[var(--text)]";
-          name.textContent = `${item.skill}: `;
-          entry.append(name, document.createTextNode(item.time));
-          skills.append(entry);
-        }
-        content.append(target, overall, skills);
-        card.append(summary, content);
-        growthLevels.append(card);
-      }
-      results.hidden = false;
-      status.textContent = "AI assessment complete. Evidence references were validated and the score was calculated from the assessed requirements.";
-      results.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-        block: "start",
-      });
+      showReport(payload, () => history.add(submissionLabel, payload).id);
+      status.textContent = "AI assessment complete. Evidence references were validated and the score was calculated from the assessed requirements. This analysis stays available below until the browser session ends.";
     } catch (error) {
       status.textContent = error instanceof Error
         ? error.message

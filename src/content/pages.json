@@ -27,7 +27,8 @@
     "slug": "projects",
     "title": "Projects",
     "description": "Software, automation, and AI projects demonstrating hands-on implementation and systems thinking: tools in service of real needs, not technology for its own sake.",
-    "placeholder": "Project details are being prepared."
+    "placeholder": "Project details are being prepared.",
+    "projectCategories": ["AI Applications", "Web Applications", "Software Engineering", "Static Websites"]
   },
   {
     "slug": "media",

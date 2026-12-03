@@ -1,5 +1,8 @@
-<!-- GuideForm.astro - Displays a guide form for users to ask questions and receive answers based on portfolio sources. -->
+---
+import ResponseFeedback from "./ResponseFeedback.astro";
+---
 
+<!-- GuideForm.astro - Displays a guide form for users to ask questions and receive answers based on portfolio sources. -->
 <form class="mt-10 w-full min-w-0 space-y-4" data-guide-form>
   <div>
     <label class="font-medium" for="guide-question">What would you like to know?</label>
@@ -12,14 +15,25 @@
       aria-describedby="guide-help"
     ></textarea>
     <p class="mt-2 text-sm text-[var(--muted)]" id="guide-help">
-      Answers are limited to cited portfolio sources. Do not include private or sensitive information.
+      The Guide draws on portfolio source material, but generated details may be inaccurate.
+      Check the cited sources for important details. Do not include private or sensitive information.
       When AI is enabled, your question is shared with OpenAI.
+      Answers are kept in this browser tab's session storage so you can reopen them; they are cleared when the browser session ends.
       See the <a class="text-[var(--accent)] underline" href="/privacy-policy/">Privacy Policy</a>.
     </p>
   </div>
   <button class="button button-primary" type="submit">Ask The Guide</button>
-  <p class="text-sm text-[var(--muted)]" aria-live="polite" data-guide-status></p>
+  <div class="flex items-start gap-2 text-sm text-[var(--muted)]">
+    <span class="fit-spinner" data-guide-spinner hidden aria-hidden="true"></span>
+    <p aria-live="polite" data-guide-status></p>
+  </div>
 </form>
+
+<section class="session-history mt-8 w-full min-w-0" data-guide-history hidden aria-labelledby="guide-history-heading">
+  <h2 class="text-lg font-semibold" id="guide-history-heading">Questions this session</h2>
+  <p class="mt-1 text-sm text-[var(--muted)]">Stored only in this browser session. Select one to reopen its answer.</p>
+  <ul class="mt-3 space-y-2" data-guide-history-list></ul>
+</section>
 
 <section class="report-grid mt-10 w-full min-w-0 break-words scroll-mt-6" data-guide-results hidden aria-live="polite">
   <div class="report-span">
@@ -27,13 +41,14 @@
     <div class="mt-3 space-y-4 leading-7 text-[var(--text)]" data-guide-answer></div>
     <p class="mt-3 rounded-lg border border-[var(--line)] px-4 py-3 text-sm text-[var(--muted)]" role="note" data-guide-disclaimer></p>
     <p class="mt-3 text-sm text-[var(--muted)]" data-guide-notice></p>
+    <ResponseFeedback module="guide" />
   </div>
   <div class="report-span">
     <h2 class="text-xl font-semibold">Supporting Evidence</h2>
     <ul class="report-subcards mt-3" data-guide-evidence></ul>
   </div>
   <div>
-    <h2 class="text-xl font-semibold">References</h2>
+    <h2 class="text-xl font-semibold" data-guide-sources-heading>References</h2>
     <ul class="mt-3 list-inside list-disc space-y-2" data-guide-sources></ul>
   </div>
   <div>
@@ -44,16 +59,41 @@
 
 <script>
   import { readApiResponse } from "../scripts/api-response.mjs";
+  import { safeGuideSourceUrl } from "../scripts/guide-links.mjs";
+  import { GUIDE_PROGRESS_MESSAGES, startFitProgress } from "../scripts/fit-progress.mjs";
+  import {
+    createSessionHistory,
+    GUIDE_HISTORY_KEY,
+    renderSessionHistory,
+  } from "../scripts/session-history.mjs";
 
   const form = document.querySelector("[data-guide-form]");
   const questionField = document.querySelector("#guide-question");
   const status = document.querySelector("[data-guide-status]");
+  const spinner = document.querySelector("[data-guide-spinner]");
   const results = document.querySelector("[data-guide-results]");
   const answer = document.querySelector("[data-guide-answer]");
   const disclaimer = document.querySelector("[data-guide-disclaimer]");
   const notice = document.querySelector("[data-guide-notice]");
+  const historySection = document.querySelector("[data-guide-history]");
+  const historyList = document.querySelector("[data-guide-history-list]");
+  const history = createSessionHistory(GUIDE_HISTORY_KEY);
 
-  function appendListItem(list, text, className = "") {
+  type GuideSource = { title: string; url: string };
+  type GuidePayload = {
+    answer: string;
+    aiStatus?: string;
+    notice?: string;
+    question?: string;
+    interactionId?: unknown;
+    supportingEvidence?: { title: string; excerpt: string; source: string }[];
+    citations?: GuideSource[];
+    sources?: GuideSource[];
+    suggestedQuestions?: string[];
+  };
+  type SavedGuideEntry = { id: string; label: string; payload: GuidePayload };
+
+  function appendListItem(list: HTMLElement, text: string, className = "") {
     const item = document.createElement("li");
     if (className) item.className = className;
     item.textContent = text;
@@ -61,7 +101,7 @@
     return item;
   }
 
-  function appendFormattedText(element, text) {
+  function appendFormattedText(element: HTMLElement, text: string) {
     for (const part of text.split(/(\*\*[^*]+\*\*)/g)) {
       if (part.startsWith("**") && part.endsWith("**")) {
         const strong = document.createElement("strong");
@@ -74,13 +114,13 @@
     }
   }
 
-  function renderAnswer(text) {
+  function renderAnswer(answer: HTMLElement, text: string) {
     answer.replaceChildren();
     const lines = text
       .replace(/\s+(?=(?:[-*]\s+|\d+[.)]\s+))/g, "\n")
       .split(/\r?\n/);
-    let paragraph = [];
-    let list;
+    let paragraph: string[] = [];
+    let list: HTMLUListElement | null = null;
     const flushParagraph = () => {
       if (!paragraph.length) return;
       const element = document.createElement("p");
@@ -128,6 +168,120 @@
     flushParagraph();
   }
 
+  // Renders a Guide answer into the results area. Used for new and reopened answers.
+  function renderGuideResult(payload: GuidePayload) {
+    if (!(results instanceof HTMLElement) || !(disclaimer instanceof HTMLElement)
+      || !(notice instanceof HTMLElement) || !(questionField instanceof HTMLTextAreaElement)
+      || !(form instanceof HTMLFormElement) || !(answer instanceof HTMLElement)) {
+      throw new Error("The Guide response area is unavailable.");
+    }
+    renderAnswer(answer, payload.answer);
+    disclaimer.textContent = payload.aiStatus === "generated"
+      ? "AI-generated response: details may be inaccurate or incomplete. Confirm important claims with the cited source links."
+      : payload.aiStatus === "unavailable"
+        ? "Portfolio retrieval is unavailable. No answer was generated; browse the links below or try again later."
+        : "Evidence-only response: use the cited source links to confirm details and review their full context.";
+    notice.textContent = payload.notice || "";
+    const evidenceList = results.querySelector("[data-guide-evidence]");
+    const sourceList = results.querySelector("[data-guide-sources]");
+    const sourceHeading = results.querySelector("[data-guide-sources-heading]");
+    const suggestionList = results.querySelector("[data-guide-suggestions]");
+    if (!(evidenceList instanceof HTMLUListElement)
+      || !(sourceList instanceof HTMLUListElement)
+      || !(suggestionList instanceof HTMLUListElement)) {
+      throw new Error("The Guide response area is unavailable.");
+    }
+    evidenceList?.replaceChildren();
+    sourceList?.replaceChildren();
+    if (sourceHeading instanceof HTMLElement) {
+      sourceHeading.textContent = payload.aiStatus === "unavailable" ? "Portfolio resources" : "References";
+    }
+    suggestionList?.replaceChildren();
+
+    for (const item of payload.supportingEvidence || []) {
+      const entry = appendListItem(evidenceList, "");
+      const title = document.createElement("strong");
+      title.textContent = `${item.title}: `;
+      const excerpt = document.createElement("span");
+      excerpt.textContent = item.excerpt;
+      const sourceUrl = safeGuideSourceUrl(item.source);
+      const source = document.createElement("a");
+      if (sourceUrl) source.href = sourceUrl;
+      source.textContent = ` Source: ${item.title}`;
+      source.rel = "noreferrer";
+      source.className = "text-[var(--accent)] underline";
+      entry.replaceChildren(title, excerpt, source);
+    }
+    for (const [index, source] of (payload.citations || payload.sources || []).entries()) {
+      const entry = appendListItem(sourceList, "");
+      const link = document.createElement("a");
+      const sourceUrl = safeGuideSourceUrl(source.url);
+      if (sourceUrl) link.href = sourceUrl;
+      link.textContent = payload.aiStatus === "generated" ? `[${index + 1}] ${source.title}` : source.title;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.className = "text-[var(--accent)] underline";
+      entry.append(link);
+    }
+    for (const suggestion of payload.suggestedQuestions || []) {
+      const entry = appendListItem(suggestionList, "");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "button button-secondary";
+      button.textContent = suggestion;
+      button.addEventListener("click", () => {
+        questionField.value = suggestion;
+        form.requestSubmit();
+      });
+      entry.append(button);
+    }
+    results.hidden = false;
+  }
+
+  function refreshHistory(activeId?: string) {
+    if (!(historySection instanceof HTMLElement) || !(historyList instanceof HTMLElement)) return;
+    renderSessionHistory(historySection, historyList, history.list(), {
+      activeId,
+      describe: (entry: SavedGuideEntry) => {
+        const count = (entry.payload?.citations || entry.payload?.sources || []).length;
+        return count ? `${count} cited source${count === 1 ? "" : "s"}` : "";
+      },
+      onOpen: openSavedAnswer,
+    });
+  }
+
+  // Renders first so only answers that display correctly are saved.
+  function showGuideResult(payload: GuidePayload, resolveEntryId: () => string | null) {
+    renderGuideResult(payload);
+    const entryId = resolveEntryId();
+    if (typeof payload.interactionId === "string") {
+      document.dispatchEvent(new CustomEvent("response-ready", {
+        detail: { module: "guide", interactionId: payload.interactionId },
+      }));
+    }
+    refreshHistory(entryId ?? undefined);
+    results?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "start",
+    });
+  }
+
+  function openSavedAnswer(entry: SavedGuideEntry) {
+    if (!(status instanceof HTMLElement) || !(form instanceof HTMLFormElement)) return;
+    const submitButton = form.querySelector("button[type='submit']");
+    if (submitButton instanceof HTMLButtonElement && submitButton.disabled) return;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "guide" } }));
+    try {
+      showGuideResult(entry.payload, () => entry.id);
+      if (questionField instanceof HTMLTextAreaElement) questionField.value = entry.payload.question || entry.label;
+      status.textContent = `Showing the saved answer to “${entry.label}” from this session.`;
+    } catch {
+      status.textContent = "That saved answer could not be displayed. Please ask again.";
+    }
+  }
+
+  refreshHistory();
+
   const initialQuestion = new URLSearchParams(window.location.search).get("question");
   if (questionField instanceof HTMLTextAreaElement && initialQuestion) {
     questionField.value = initialQuestion.slice(0, 1200);
@@ -144,82 +298,41 @@
       || !(disclaimer instanceof HTMLElement)
       || !(notice instanceof HTMLElement)
     ) return;
-    status.textContent = "Searching verified portfolio sources…";
+    const submitButton = form.querySelector("button[type='submit']");
+    if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
+    if (spinner instanceof HTMLElement) spinner.hidden = false;
+    const stopProgress = startFitProgress((message: string) => { status.textContent = message; },
+      "Searching portfolio sources…", GUIDE_PROGRESS_MESSAGES);
     results.hidden = true;
+    document.dispatchEvent(new CustomEvent("response-cleared", { detail: { module: "guide" } }));
 
     try {
+      const question = questionField.value;
       const response = await fetch("/.netlify/functions/ai-guide", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: questionField.value }),
+        body: JSON.stringify({ question }),
       });
       const payload = await readApiResponse(response);
 
-      renderAnswer(payload.answer);
-      disclaimer.textContent = payload.aiStatus === "generated"
-        ? "AI-generated response: details may be inaccurate or incomplete. Confirm important claims with the cited source links."
-        : "Evidence-only response: use the cited source links to confirm details and review their full context.";
-      notice.textContent = payload.notice || "";
-      const evidenceList = results.querySelector("[data-guide-evidence]");
-      const sourceList = results.querySelector("[data-guide-sources]");
-      const suggestionList = results.querySelector("[data-guide-suggestions]");
-      if (!(evidenceList instanceof HTMLUListElement)
-        || !(sourceList instanceof HTMLUListElement)
-        || !(suggestionList instanceof HTMLUListElement)) {
-        throw new Error("The Guide response area is unavailable.");
-      }
-      evidenceList?.replaceChildren();
-      sourceList?.replaceChildren();
-      suggestionList?.replaceChildren();
-
-      for (const item of payload.supportingEvidence || []) {
-        const entry = appendListItem(evidenceList, "");
-        const title = document.createElement("strong");
-        title.textContent = `${item.title}: `;
-        const excerpt = document.createElement("span");
-        excerpt.textContent = item.excerpt;
-        const source = document.createElement("a");
-        source.href = item.source;
-        source.textContent = ` Source: ${item.title}`;
-        source.rel = "noreferrer";
-        source.className = "text-[var(--accent)] underline";
-        entry.replaceChildren(title, excerpt, source);
-      }
-      for (const source of payload.citations || payload.sources || []) {
-        const entry = appendListItem(sourceList, "");
-        const link = document.createElement("a");
-        link.href = source.url;
-        link.textContent = source.title;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.className = "text-[var(--accent)] underline";
-        entry.append(link);
-      }
-      for (const suggestion of payload.suggestedQuestions || []) {
-        const entry = appendListItem(suggestionList, "");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "button button-secondary";
-        button.textContent = suggestion;
-        button.addEventListener("click", () => {
-          questionField.value = suggestion;
-          form.requestSubmit();
-        });
-        entry.append(button);
-      }
-
-      results.hidden = false;
+      // Unavailable-retrieval responses contain no answer worth revisiting.
+      showGuideResult(payload, () => payload.aiStatus === "unavailable"
+        ? null
+        : history.add(question, { ...payload, question }).id);
+      stopProgress();
       status.textContent = payload.aiStatus === "generated"
         ? "Answer generated from cited evidence."
-        : "Showing evidence-only fallback.";
-      results.scrollIntoView({
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-        block: "start",
-      });
+        : payload.aiStatus === "unavailable"
+          ? "Portfolio retrieval is unavailable. Browse the resource links or try again later."
+          : "Showing evidence-only results.";
     } catch (error) {
       status.textContent = error instanceof Error
         ? error.message
         : "The Guide is temporarily unavailable.";
+    } finally {
+      stopProgress();
+      if (spinner instanceof HTMLElement) spinner.hidden = true;
+      if (submitButton instanceof HTMLButtonElement) submitButton.disabled = false;
     }
   });
 </script>

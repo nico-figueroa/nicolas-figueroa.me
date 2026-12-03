@@ -42,6 +42,10 @@ const layout = await readFile(
   new URL("../src/layouts/SiteLayout.astro", import.meta.url),
   "utf8",
 );
+const interactionTracker = await readFile(
+  new URL("../public/scripts/interaction-events.js", import.meta.url),
+  "utf8",
+);
 
 test("navigation destinations have matching page content", () => {
   const pagePaths = new Set(pages.map((page) => `/${page.slug}/`));
@@ -51,6 +55,16 @@ test("navigation destinations have matching page content", () => {
   }
 });
 
+test("the portfolio appears as a project with source and live links", () => {
+  const portfolio = projects.find((project) => project.name === "nicolas-figueroa.me");
+
+  assert.ok(portfolio);
+  assert.equal(portfolio.category, "AI Applications");
+  assert.equal(portfolio.source, "https://github.com/nico-figueroa/nicolas-figueroa.me");
+  assert.ok(portfolio.productionLinks.some((link) => link.url === "https://nicolas-figueroa.me/"));
+  assert.match(portfolio.description, /AI Guide.*role-fit analysis.*owner dashboard/);
+});
+
 test("the About and Privacy pages are routed and linked from the appropriate surfaces", () => {
   assert.ok(pages.some((page) => page.slug === "about"));
   assert.ok(navigation.some((item) => item.href === "/about/"));
@@ -58,6 +72,19 @@ test("the About and Privacy pages are routed and linked from the appropriate sur
   assert.match(layout, /href="\/privacy-policy\/"/);
   assert.ok(about.paragraphs.length > 0);
   assert.ok(privacy.sections.length > 0);
+});
+
+test("aggregate browser tracking labels link clicks by category without visitor identifiers", () => {
+  assert.match(layout, /interaction-events\.js/);
+  assert.match(interactionTracker, /record\("page_view"/);
+  assert.match(interactionTracker, /resume_download_link_click/);
+  assert.match(interactionTracker, /record\("link_click", "site", `link-\$\{category\}`\)/);
+  assert.match(interactionTracker, /\/evidence\/resume-pdf\.pdf/);
+  assert.doesNotMatch(
+    interactionTracker,
+    /location\.search|localStorage|sessionStorage|visitorId|question|jobDescription/,
+  );
+  assert.match(JSON.stringify(privacy), /link clicks grouped into fixed categories/);
 });
 
 test("mobile navigation keeps Browse portfolio sections in the header only", () => {
@@ -91,10 +118,10 @@ test("Guide and Fit scroll to completed answers with reduced-motion support", as
   const fitForm = await readFile(new URL("../src/components/FitForm.astro", import.meta.url), "utf8");
   for (const component of [guideForm, fitForm]) {
     assert.match(component, /class="report-grid [^"]*scroll-mt-6"/);
-    assert.match(component, /results\.hidden = false;[\s\S]*results\.scrollIntoView\(\{/);
+    assert.match(component, /results\.hidden = false;[\s\S]*results\?\.scrollIntoView\(\{/);
     assert.match(component, /behavior: window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)\.matches \? "instant" : "smooth"/);
     assert.match(component, /block: "start"/);
-    assert.ok(component.indexOf("results.scrollIntoView") < component.indexOf("} catch (error)"));
+    assert.ok(component.indexOf("results?.scrollIntoView") < component.indexOf("} catch (error)"));
   }
 });
 
@@ -217,16 +244,73 @@ test("spoken language flags accompany proficiency text across Journey and Resume
   }
 });
 
-test("privacy is exclusive to this site and distinguishes AI, Fit, and contact processing", () => {
-  const policy = JSON.stringify(privacy);
+test("privacy describes AI, feedback, retention, and provider limits accurately", () => {
+  const sectionText = (title) => {
+    const section = privacy.sections.find((item) => item.title === title);
+    assert.ok(section, `Missing privacy section: ${title}`);
+    return section.paragraphs.join(" ");
+  };
+  const policy = privacy.sections.flatMap((section) => section.paragraphs).join(" ");
+  const guide = sectionText("The Guide and OpenAI");
+  const fit = sectionText("Check Nico's Fit submissions");
+  const feedback = sectionText("Feedback, usage counts, and owner administration");
+  const providers = sectionText("Service providers and external links");
+  const retention = sectionText("Retention, security, and your choices");
+
   assert.doesNotMatch(policy, /unbound\s*root|sourceLink/i);
   assert.match(policy, /nicolas-figueroa\.me/);
-  assert.match(policy, /Information submitted to the AI models is shared with OpenAI/);
-  assert.match(policy, /shares it with OpenAI to classify requirements/);
-  assert.match(policy, /Fit requires the AI service/);
-  assert.doesNotMatch(policy, /does not send its submissions to OpenAI/);
-  assert.match(policy, /Contact-form messages are not automatically sent to OpenAI/);
+  assert.match(guide, /OpenAI/i);
+  assert.match(fit, /shares? (?:it )?with OpenAI|is shared with OpenAI/i);
+  assert.match(
+    fit,
+    /(?:unavailable|fails?).{0,80}(?:error|substitute)|(?:error|substitute).{0,80}(?:unavailable|fails?)/i,
+  );
+  const contact = sectionText("Contact-form submissions");
+  assert.match(contact, /OpenAI/i);
+  assert.match(contact, /\bnot\b.{0,35}\bautomatically\b.{0,35}\b(?:sent|shared)\b/i);
   assert.match(policy, /Netlify/);
+
+  const limitDisclosure = `${guide} ${fit} ${providers}`;
+  assert.match(limitDisclosure, /\$50\s*\/\s*month/i);
+  assert.match(limitDisclosure, /provider[- ]side/i);
+  assert.match(
+    limitDisclosure,
+    /(?:before|prior to).{0,100}(?:enabl|activat).{0,140}\$50\s*\/\s*month|\$50\s*\/\s*month.{0,140}(?:before|prior to).{0,100}(?:enabl|activat)/i,
+  );
+  assert.match(
+    limitDisclosure,
+    /(?:before|prior to).{0,50}(?:enabl|activat).{0,60}account owner must manage and verify.{0,80}(?:limit|\$50)/i,
+  );
+  assert.match(limitDisclosure, /attestation/i);
+  assert.match(limitDisclosure, /(?:attestations?.{0,80}(?:do not|does not|cannot).{0,60}verif(?:y|ies).{0,40}provider settings|provider settings.{0,40}not verified by.{0,40}attestations)/i);
+  assert.match(limitDisclosure, /(?:no billing ledger|does not maintain a billing ledger)/i);
+  assert.match(
+    limitDisclosure,
+    /application.{0,100}(?:no.{0,30}(?:spend|spending).{0,30}guarantee|does not guarantee.{0,60}(?:spend|spending|billing))/i,
+  );
+  assert.match(limitDisclosure, /limit (?:can|may) be overshot/i);
+
+  assert.match(feedback, /thumbs-up\/down|vote/i);
+  assert.match(feedback, /pseudonymous|not anonymous/i);
+  assert.match(feedback, /(?:vote.{0,80}specific response|specific response.{0,80}vote)/i);
+  assert.match(feedback, /response identifier/i);
+  assert.match(feedback, /no prompt/i);
+  assert.match(feedback, /generated answer/i);
+  assert.match(fit, /does not persist/i);
+  assert.match(fit, /prompt/i);
+  assert.match(fit, /job description/i);
+  assert.match(fit, /uploaded document/i);
+  assert.match(fit, /generated answer/i);
+  assert.match(retention, /does not maintain[^.]*persist/i);
+  assert.match(sectionText("Technical information and cookies"), /session storage[^.]*cleared when the browser session ends/i);
+  assert.match(retention, /Guide questions/i);
+  assert.match(retention, /Fit submissions/i);
+  assert.match(retention, /generated answers/i);
+  assert.match(`${feedback} ${retention}`, /(?:provider|OpenAI).{0,100}retention|retention.{0,100}(?:provider|OpenAI)/i);
+  assert.match(providers, /(?:cannot|does not).{0,80}(?:promise|guarantee).{0,80}(?:retention|deletion)/i);
+  assert.match(feedback, /when configured.{0,120}feedback controls/i);
+  assert.match(feedback, /repository configures a daily Netlify cleanup run/i);
+  assert.match(sectionText("Technical information and cookies"), /if the owner dashboard is activated/i);
 });
 
 test("evidence records have unique ids, local PDF routes, and mapped source files", () => {
@@ -291,8 +375,17 @@ test("AI-generated Guide answers carry a cited-source accuracy disclaimer", () =
   assert.match(guideForm, /AI-generated response:.*Confirm important claims with the cited source links/);
 });
 
+test("owner quality label does not claim independent provenance", async () => {
+  const ownerScript = await readFile(new URL("../src/scripts/owner-dashboard.mjs", import.meta.url), "utf8");
+  assert.match(ownerScript, /corpus self-consistency \(not independent provenance\)/);
+});
+
+test("Guide unavailable status directs visitors to resources and retry", () => {
+  assert.match(guideForm, /Portfolio retrieval is unavailable\. Browse the resource links or try again later\./);
+});
+
 test("CSP permits same-origin function requests without inline scripts", () => {
-  assert.match(netlifyConfig, /connect-src 'self';/);
+  assert.match(netlifyConfig, /connect-src 'self'[^;]*;/);
   assert.match(siteHeader, /<script is:inline src="\/scripts\/theme-toggle\.js"><\/script>/);
 });
 
@@ -319,6 +412,18 @@ test("project names are unique and descriptions are present", () => {
       link.label && new URL(link.url).protocol === "https:",
     ),
   ));
+});
+
+test("the Projects page groups all projects into four non-empty categories", () => {
+  const projectPage = pages.find((page) => page.slug === "projects");
+
+  assert.deepEqual(projectPage?.projectCategories, [
+    "AI Applications",
+    "Web Applications",
+    "Software Engineering",
+    "Static Websites",
+  ]);
+  assert.deepEqual(new Set(projects.map((project) => project.category)), new Set(projectPage.projectCategories));
 });
 
 test("all supplied production deployments are linked from project cards", () => {

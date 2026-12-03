@@ -423,5 +423,405 @@
     "id": "project-huskey-manager-security-coursework-000",
     "title": "HusKey Manager Security Coursework",
     "source": "https://github.com/nico-figueroa/Nico-Custom-Huskey-Manager"
+  },
+  {
+    "id": "contact-channels-000",
+    "title": "Contact Nicolas",
+    "source": "/contact/"
+  },
+  {
+    "id": "site-page-about-000",
+    "title": "About Nicolas page",
+    "source": "/about/"
+  },
+  {
+    "id": "site-page-journey-000",
+    "title": "Journey page",
+    "source": "/journey/"
+  },
+  {
+    "id": "site-page-experience-000",
+    "title": "Experience page",
+    "source": "/experience/"
+  },
+  {
+    "id": "site-page-resume-000",
+    "title": "Resume page",
+    "source": "/resume/"
+  },
+  {
+    "id": "site-page-projects-000",
+    "title": "Projects page",
+    "source": "/projects/"
+  },
+  {
+    "id": "site-page-media-000",
+    "title": "Media page",
+    "source": "/media/"
+  },
+  {
+    "id": "site-page-the-guide-000",
+    "title": "The Guide page",
+    "source": "/the-guide/"
+  },
+  {
+    "id": "site-page-check-fit-000",
+    "title": "Check Nico's Fit page",
+    "source": "/check-fit/"
+  },
+  {
+    "id": "site-page-contact-000",
+    "title": "Contact page",
+    "source": "/contact/"
+  },
+  {
+    "id": "site-page-privacy-policy-000",
+    "title": "Privacy Policy page",
+    "source": "/privacy-policy/"
+  },
+  {
+    "id": "site-navigation-000",
+    "title": "Portfolio navigation",
+    "source": "/"
+  },
+  {
+    "id": "fulltext-resume-pdf-000",
+    "title": "Resume (full text)",
+    "source": "/evidence/resume-pdf.pdf"
+  },
+  {
+    "id": "fulltext-resume-pdf-001",
+    "title": "Resume (full text)",
+    "source": "/evidence/resume-pdf.pdf"
+  },
+  {
+    "id": "fulltext-resume-pdf-002",
+    "title": "Resume (full text)",
+    "source": "/evidence/resume-pdf.pdf"
+  },
+  {
+    "id": "fulltext-resume-pdf-003",
+    "title": "Resume (full text)",
+    "source": "/evidence/resume-pdf.pdf"
+  },
+  {
+    "id": "fulltext-resume-pdf-004",
+    "title": "Resume (full text)",
+    "source": "/evidence/resume-pdf.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-000",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-001",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-002",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-003",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-004",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-005",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-006",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-007",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-008",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-009",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-doe-validation-010",
+    "title": "DOE in Validations (full text)",
+    "source": "/evidence/presentation-doe-validation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-000",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-001",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-002",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-003",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-004",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-005",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-006",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-medical-device-007",
+    "title": "Medical Device Change Control Implementation Presentation (full text)",
+    "source": "/evidence/presentation-medical-device.pdf"
+  },
+  {
+    "id": "fulltext-presentation-ingeniero-forastero-000",
+    "title": "Presentación: Ingeniero Forastero (full text)",
+    "source": "/evidence/presentation-ingeniero-forastero.pdf"
+  },
+  {
+    "id": "fulltext-presentation-ingeniero-forastero-001",
+    "title": "Presentación: Ingeniero Forastero (full text)",
+    "source": "/evidence/presentation-ingeniero-forastero.pdf"
+  },
+  {
+    "id": "fulltext-presentation-ingeniero-forastero-002",
+    "title": "Presentación: Ingeniero Forastero (full text)",
+    "source": "/evidence/presentation-ingeniero-forastero.pdf"
+  },
+  {
+    "id": "fulltext-presentation-ingeniero-forastero-003",
+    "title": "Presentación: Ingeniero Forastero (full text)",
+    "source": "/evidence/presentation-ingeniero-forastero.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-000",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-001",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-002",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-003",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-004",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-005",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-006",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-007",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-008",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-production-records-009",
+    "title": "Review Production Records for Compliance (full text)",
+    "source": "/evidence/presentation-production-records.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-000",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-001",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-002",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-003",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-004",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-005",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-006",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-007",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-008",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-009",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-010",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-011",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-012",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-013",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-014",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-015",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-016",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-presentation-process-variation-017",
+    "title": "Understand, Control and Reduce Variation (full text)",
+    "source": "/evidence/presentation-process-variation.pdf"
+  },
+  {
+    "id": "fulltext-linkedin-profile-000",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "fulltext-linkedin-profile-001",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "fulltext-linkedin-profile-002",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "fulltext-linkedin-profile-003",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "fulltext-linkedin-profile-004",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "fulltext-linkedin-profile-005",
+    "title": "LinkedIn profile (full text)",
+    "source": "https://www.linkedin.com/in/nicolas-figueroa-hidalgo"
+  },
+  {
+    "id": "github-profile-000",
+    "title": "GitHub profile and repositories",
+    "source": "https://github.com/nico-figueroa"
+  },
+  {
+    "id": "github-profile-001",
+    "title": "GitHub profile and repositories",
+    "source": "https://github.com/nico-figueroa"
+  },
+  {
+    "id": "youtube-channel-000",
+    "title": "Nomadant's Point of View YouTube channel",
+    "source": "https://www.youtube.com/@Nomandantspointofview"
+  },
+  {
+    "id": "youtube-video-the-best-way-to-improve-quality-is-to-eliminate-your-quality-department-000",
+    "title": "The Best Way to Improve Quality Is to Eliminate Your Quality Department",
+    "source": "https://www.youtube.com/watch?v=STXJkD0A-QM"
+  },
+  {
+    "id": "youtube-video-cybersecurity-is-just-common-sense-000",
+    "title": "Cybersecurity Is Just Common Sense",
+    "source": "https://www.youtube.com/watch?v=_eW9iZK9l7w"
+  },
+  {
+    "id": "youtube-video-ai-doesn-t-have-a-trust-problem-000",
+    "title": "AI Doesn't Have a Trust Problem",
+    "source": "https://www.youtube.com/watch?v=hd6e-s99XOo"
   }
 ]

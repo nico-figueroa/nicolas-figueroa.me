@@ -4,6 +4,11 @@ import profile from "../content/profile.json" with { type: "json" };
 import evidence from "../content/evidence.json" with { type: "json" };
 import { candidateSources } from "./fit-requirements.mjs";
 import { buildFitReport } from "./fit.mjs";
+import {
+  openAIEnabled,
+  stopOpenAIForProcess,
+  providerCreditStopTripped,
+} from "./openai-credits.mjs";
 
 // Classification categories for job requirements and excluded categories for filtering
 const requirementCategories = [
@@ -17,10 +22,7 @@ const resultTypes = { direct: ["matched", "Meets", "DIRECT"], equivalent: ["matc
   exceeds: ["matched", "Exceeds", "EXCEEDS"], adjacent: ["partial", "Partially Meets", "ADJACENT"],
   none: ["gap", "Gap", "NONE"] };
 
-// Determines the appropriate source URL for a given item.
-// If the item has associated evidence, returns the URL to the evidence PDF.
-// Otherwise, returns the profile source URL.
-// Returns the source URL for a given item, either from evidence or the profile source.
+// Prefer a linked evidence PDF; otherwise cite the profile source.
 function sourceFor(item) {
   const record = evidence.find((record) => item.evidenceIds?.includes(record.id));
   return record ? `/evidence/${record.id}.pdf` : profile.source;
@@ -73,10 +75,19 @@ function object(properties) {
 // JSON schema for a string type.
 const text = { type: "string" };
 
+// Fewer, larger passages keep the classification output (and latency) bounded
+// so both provider stages fit inside Netlify's 60-second function limit.
+const MAX_PASSAGES = 16;
+// Requirements per assessment request; batches run in parallel.
+const ASSESSMENT_BATCH_SIZE = 10;
+// Whole-request budget, measured from request arrival, that leaves headroom to
+// send the response before Netlify's 60s synchronous function limit.
+export const FIT_TIME_BUDGET_MS = 57_000;
+
 // Splits a job description into passages, each containing a group of lines.
 export function jobPassages(description) {
   const lines = description.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const groupSize = Math.max(1, Math.ceil(lines.length / 80));
+  const groupSize = Math.max(1, Math.ceil(lines.length / MAX_PASSAGES));
   const passages = [];
   for (let index = 0; index < lines.length; index += groupSize) {
     passages.push({ id: `passage-${passages.length + 1}`, text: lines.slice(index, index + groupSize).join("\n") });
@@ -180,6 +191,9 @@ const assessmentInstructions = [
   "Write a concise evidence-based overall summary of strengths, limitations and uncertainties. Do not invent percentages, counts, rankings or learning timelines; code calculates those separately.",
 ].join(" ");
 
+// Appended when requirements are split across parallel requests; summaries are joined in order.
+const batchInstruction = "The supplied requirements are one batch of the role's requirements. Limit the summary to at most two sentences covering only this batch.";
+
 // Validates and normalizes string input, ensuring it is non-empty and within the specified maximum length.
 function string(value, maximum = 3000) {
   if (typeof value !== "string" || !value.trim() || value.length > maximum) invalid("invalid_text_field");
@@ -220,7 +234,18 @@ export function validateClassification(payload, jobDescription) {
       const previous = unique.get(canonical);
       const reason = string(item.reason);
       if (previous) {
-        if (previous.category !== category) invalid("conflicting_requirement_category");
+        // Repeated wording may be classified differently across adjacent job
+        // passages. Keep the assessable classification when present, but never
+        // make one inconsistent duplicate reject the entire submission.
+        if (previous.category !== category) {
+          const previousAssessable = requirementCategories.includes(previous.category);
+          const currentAssessable = requirementCategories.includes(category);
+          if (!previousAssessable && currentAssessable) {
+            previous.category = category;
+            previous.importance = importance;
+            previous.reason = reason;
+          }
+        }
         previous.sourceText = [...new Set([previous.sourceText, sourceText])].join("\n");
         if (importance === "required") previous.importance = "required";
       } else {
@@ -272,6 +297,7 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
       body: JSON.stringify({
         model, instructions, input: JSON.stringify(input), store: false,
         text: { format: { type: "json_schema", name: `fit_${stage}`, strict: true, schema } },
+        reasoning: { effort: "low" },
         max_output_tokens: 8000,
       }),
       signal,
@@ -282,6 +308,7 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
         : "The AI assessment service is unavailable. Please try again.", 503);
   }
   if (!response.ok) {
+    stopOpenAIForProcess(response.status);
     throw new FitAnalysisError(`service_http_${response.status}`,
       "The AI assessment service is unavailable. Please try again later.", 503);
   }
@@ -302,16 +329,53 @@ async function requestStructured(stage, schema, instructions, input, { apiKey, m
   }
 }
 
+// Assesses requirements in balanced parallel batches and merges them into one
+// payload. If any batch fails, the remaining batches are cancelled.
+async function assessInBatches(requirements, options) {
+  const batchCount = Math.ceil(requirements.length / ASSESSMENT_BATCH_SIZE);
+  const size = Math.ceil(requirements.length / batchCount);
+  const batches = Array.from({ length: batchCount }, (_value, index) =>
+    requirements.slice(index * size, (index + 1) * size));
+  const instructions = batchCount === 1 ? assessmentInstructions : `${assessmentInstructions} ${batchInstruction}`;
+  const cancel = new AbortController();
+  const batchOptions = { ...options, signal: AbortSignal.any([options.signal, cancel.signal]) };
+  try {
+    const payloads = await Promise.all(batches.map((batch) => requestStructured("assessment",
+      assessmentSchema(batch), instructions, { requirements: batch, sources: fitSources }, batchOptions)));
+    return {
+      summary: payloads.map((payload) => typeof payload?.summary === "string" ? payload.summary.trim() : "")
+        .filter(Boolean).join(" "),
+      assessments: Object.assign({}, ...payloads.map((payload) =>
+        payload?.assessments && typeof payload.assessments === "object" && !Array.isArray(payload.assessments)
+          ? payload.assessments : {})),
+    };
+  } catch (error) {
+    cancel.abort();
+    throw error;
+  }
+}
+
 // Analyzes the fit of a job description using the AI service, performing classification, assessment, and report building while handling configuration and errors.
 export async function analyzeFitWithAI(jobDescription, {
   apiKey = process.env.OPENAI_API_KEY?.trim() || "",
   model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna",
   fetchImpl = fetch,
+  isOpenAIEnabled = openAIEnabled,
+  timeoutMs = FIT_TIME_BUDGET_MS,
 } = {}) {
+  if (!isOpenAIEnabled() || providerCreditStopTripped()) {
+    throw new FitAnalysisError(
+      providerCreditStopTripped() ? "provider_credit_stop" : "provider_cost_guard",
+      providerCreditStopTripped()
+        ? "AI fit analysis is disabled after a provider credit/rate-limit response."
+        : "AI fit analysis is unavailable until the owner enables calls and confirms the provider spending limit.",
+      503,
+    );
+  }
   if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey) || !/^[a-z0-9._-]{1,80}$/i.test(model)) {
     throw new FitAnalysisError("configuration", "AI fit analysis is not configured. Please contact the site owner.", 503);
   }
-  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(45_000) };
+  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(timeoutMs) };
   const passages = jobPassages(jobDescription);
   const classified = validateClassification(await requestStructured("classification", classificationSchema(passages),
     classificationInstructions, { jobDescription, passages }, options), jobDescription);
@@ -320,8 +384,7 @@ export async function analyzeFitWithAI(jobDescription, {
     throw new FitAnalysisError("no_requirements",
       "No assessable role requirements were found. Submit a job description with responsibilities or qualifications.", 422);
   }
-  const result = validateModelAssessment(await requestStructured("assessment", assessmentSchema(requirements),
-    assessmentInstructions, { requirements, sources: fitSources }, options), requirements);
+  const result = validateModelAssessment(await assessInBatches(requirements, options), requirements);
   const citedSources = [...new Map(result.requirements.flatMap((item) => item.sources).map((source) => [source.id, source])).values()];
   const projects = citedSources.filter((source) => /project/i.test(source.kind));
   return buildFitReport(result.requirements, {

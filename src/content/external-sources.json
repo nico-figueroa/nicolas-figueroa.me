@@ -1,0 +1,96 @@
+{
+  "github": {
+    "profileUrl": "https://github.com/nico-figueroa",
+    "bio": "Mid-career professional focused in systems development, automation solutions and technical operations.",
+    "publicRepos": 9,
+    "createdAt": "2026-04-18",
+    "repositories": [
+      {
+        "name": "nico-figueroa",
+        "url": "https://github.com/nico-figueroa/nico-figueroa",
+        "description": "Profile customization",
+        "language": "",
+        "updatedAt": "2026-11-12"
+      },
+      {
+        "name": "AI_video_studio",
+        "url": "https://github.com/nico-figueroa/AI_video_studio",
+        "description": "AI-powered YouTube content studio with transparent cost estimation, transparent generation planning, resource-conscious computing, and user-controlled quality/cost tradeoffs.",
+        "language": "Python",
+        "updatedAt": "2026-11-10"
+      },
+      {
+        "name": "AI_Engineering_Lessons",
+        "url": "https://github.com/nico-figueroa/AI_Engineering_Lessons",
+        "description": "Explorations and learning about AI from multiple sources.",
+        "language": "Jupyter Notebook",
+        "updatedAt": "2026-11-08"
+      },
+      {
+        "name": "unboundroot.com",
+        "url": "https://github.com/nico-figueroa/unboundroot.com",
+        "description": "The website unboundroot.com is a personal project to promote cyberspace education and awareness both in use as well as security for people of all ages and backgrounds.",
+        "language": "HTML",
+        "updatedAt": "2026-11-08"
+      },
+      {
+        "name": "nicolas-figueroa.me",
+        "url": "https://github.com/nico-figueroa/nicolas-figueroa.me",
+        "description": "Personal portfolio website deployed with domain nicolas-figueroa.me",
+        "language": "JavaScript",
+        "updatedAt": "2026-11-04"
+      },
+      {
+        "name": "Trip_Planner_AI_Agent",
+        "url": "https://github.com/nico-figueroa/Trip_Planner_AI_Agent",
+        "description": "AI-powered trip planner using OpenAI agent workflows, function calling, RAG, and real-time travel data.",
+        "language": "Python",
+        "updatedAt": "2026-11-03"
+      },
+      {
+        "name": "Full_Stack_Engineering_Lessons",
+        "url": "https://github.com/nico-figueroa/Full_Stack_Engineering_Lessons",
+        "description": "Explorations and learning following Codecademy curricula.",
+        "language": "JavaScript",
+        "updatedAt": "2026-11-02"
+      },
+      {
+        "name": "Python-Lessons",
+        "url": "https://github.com/nico-figueroa/Python-Lessons",
+        "description": "Explorations and learning about Python from multiple sources.",
+        "language": "Jupyter Notebook",
+        "updatedAt": "2026-10-21"
+      },
+      {
+        "name": "Nico-Custom-Huskey-Manager",
+        "url": "https://github.com/nico-figueroa/Nico-Custom-Huskey-Manager",
+        "description": "Customized version of the cybersecurity HusKey Manager from Foundations of Cybersecurity at the University of Washington iSchool.",
+        "language": "PHP",
+        "updatedAt": "2026-08-01"
+      }
+    ]
+  },
+  "youtube": {
+    "channelUrl": "https://www.youtube.com/@Nomandantspointofview",
+    "videos": [
+      {
+        "title": "The Best Way to Improve Quality Is to Eliminate Your Quality Department",
+        "url": "https://www.youtube.com/watch?v=STXJkD0A-QM",
+        "publishedAt": "2026-11-29",
+        "description": "The reasons behind the lack of quality in systems and organizations may be something unexpected."
+      },
+      {
+        "title": "Cybersecurity Is Just Common Sense",
+        "url": "https://www.youtube.com/watch?v=_eW9iZK9l7w",
+        "publishedAt": "2026-11-19",
+        "description": "This video promotes cybersecurity awareness by sharing relatable examples of how physical world security draws parallelisms towards cyberspace."
+      },
+      {
+        "title": "AI Doesn't Have a Trust Problem",
+        "url": "https://www.youtube.com/watch?v=hd6e-s99XOo",
+        "publishedAt": "2026-11-11",
+        "description": "This is the first in a series of thoughts on technology, engineering, and the future.\n\nNot predictions. Not advice. Just ideas.\n\nThis one starts with a simple question:\n\nWhat if AI doesn't have a trust problem?\n\nWhat if we're holding machines to standards we've never applied to ourselves?\n\n#AI #ArtificialIntelligence #Technology #Engineering #SystemsThinking #FutureOfWork #Innovation #MachineLearning #SoftwareEngineering #CriticalThinking"
+      }
+    ]
+  }
+}

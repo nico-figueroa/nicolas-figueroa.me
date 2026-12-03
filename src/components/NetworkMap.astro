@@ -104,30 +104,41 @@ const mobileConnections = layers.slice(0, -1).flatMap((layer, index) =>
 
   const map = document.querySelector("[data-network-map]");
   if (map instanceof HTMLElement) {
+    const networkMap = map;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const paths = [...map.querySelectorAll<SVGPathElement>(".network-map-connection")];
-    const phaseLabel = map.querySelector("[data-network-phase]");
-    const weightLabel = map.querySelector("[data-network-weights]");
+    const paths = [...networkMap.querySelectorAll<SVGPathElement>(".network-map-connection")];
+    const phaseLabel = networkMap.querySelector("[data-network-phase]");
+    const weightLabel = networkMap.querySelector("[data-network-weights]");
     let stop = () => {};
 
     function synchronize() {
       stop();
       const active = !motion.matches;
-      map.dataset.training = active ? "running" : "paused";
+      networkMap.dataset.training = active ? "running" : "paused";
       if (!active) {
         if (phaseLabel) phaseLabel.textContent = "Reduced motion: static network";
         return;
       }
-      stop = startNetworkTraining(paths.length, ({ phase, weights }) => {
-        map.dataset.phase = phase;
+      stop = startNetworkTraining(paths.length, ({
+        phase,
+        weights,
+      }: { phase: "forward" | "backward", weights: number[] }) => {
+        networkMap.dataset.phase = phase;
         if (phaseLabel) phaseLabel.textContent = phase === "forward"
           ? "Forward pass \u2192" : "\u2190 Backpropagation: adjusting weights";
         paths.forEach((path, index) => {
-          path.style.setProperty("--connection-width", String(1 + weights[index] * 3));
-          path.style.setProperty("--connection-opacity", String(0.35 + weights[index] * 0.65));
+          const bucket = Math.max(1, Math.min(4, Math.round(weights[index] * 4)));
+          path.classList.remove(
+            "connection-weight-1",
+            "connection-weight-2",
+            "connection-weight-3",
+            "connection-weight-4",
+          );
+          path.classList.add(`connection-weight-${bucket}`);
         });
         if (weightLabel) weightLabel.textContent = weights.slice(0, 3)
-          .map((weight, index) => `w${index + 1} = ${weight.toFixed(2)}`).join(" \u00b7 ");
+          .map((weight: number, index: number) =>
+            `w${index + 1} = ${weight.toFixed(2)}`).join(" \u00b7 ");
       });
     }
 

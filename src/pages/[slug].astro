@@ -20,6 +20,10 @@ import ResponsiveCard from "../components/ResponsiveCard.astro";
 import OrganizationLogo from "../components/OrganizationLogo.astro";
 import SpokenLanguages from "../components/SpokenLanguages.astro";
 
+interface Props {
+  page: (typeof pages)[number];
+}
+
 // Define static paths for the pages and determine which pages have wide or fluid layouts.
 export function getStaticPaths() {
   return pages.map((page) => ({
@@ -30,7 +34,7 @@ export function getStaticPaths() {
 
 const widePages = new Set(["about", "experience", "journey", "media", "projects", "resume"]);
 const fluidPages = new Set(["the-guide", "check-fit"]);
-const { page } = Astro.props;
+const { page }: Props = Astro.props;
 const about: Omit<typeof aboutData, "portrait"> & {
   portrait: { src: string; alt: string } | null;
 } = aboutData;
@@ -107,9 +111,22 @@ const evidenceById = new Map(evidence.map((item) => [item.id, item]));
           ))}
         </div>
       </div>
-    ) : page.slug === "projects" ? (
-      <div class="mt-10 grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-        {projects.map((project) => <ProjectCard {...project} />)}
+    ) : page.slug === "projects" && page.projectCategories ? (
+      <div class="mt-10 space-y-10">
+        {page.projectCategories.map((category) => {
+          const headingId = `projects-${category.toLowerCase().replace(/\s+/g, "-")}`;
+
+          return (
+            <section aria-labelledby={headingId}>
+              <h2 id={headingId} class="scroll-mt-6 text-balance text-2xl font-semibold">{category}</h2>
+              <ul class="mt-4 grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {projects.filter((project) => project.category === category).map((project) => (
+                  <li class="min-w-0"><ProjectCard {...project} /></li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
       </div>
       <GuidePrompt question="Which projects best demonstrate Nicolas's systems thinking and engineering approach?" />
     ) : page.slug === "resume" ? (

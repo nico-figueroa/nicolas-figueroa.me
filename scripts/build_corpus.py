@@ -1,25 +1,181 @@
 """Build source documents from verified portfolio content."""
 
-from __future__ import annotations # Enable postponed evaluation of type annotations
+from __future__ import annotations  # Enable postponed evaluation of type annotations
 
-import argparse # For parsing command-line arguments
+import argparse  # For parsing command-line arguments
 import json
 import re
 from pathlib import Path
 from typing import Any
 
+from pypdf import PdfReader
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTENT_DIR = ROOT / "src" / "content"
 OUTPUT_PATH = ROOT / "data" / "source_content.json"
+LINKEDIN_EXPORT = Path("resume") / "LinkedIn_Profile.pdf"
+# Personal records (transcript, diploma, WES report, certificates) keep only
+# their curated summaries; these public documents are indexed in full.
+FULL_TEXT_EVIDENCE_IDS = (
+    "resume-pdf",
+    "presentation-doe-validation",
+    "presentation-medical-device",
+    "presentation-ingeniero-forastero",
+    "presentation-production-records",
+    "presentation-process-variation",
+)
+
 
 def _read_json(path: Path) -> Any:
     """Read a JSON file from the content directory."""
     with path.open(encoding="utf-8") as content_file:
         return json.load(content_file)
 
+
 def _slug(value: str) -> str:
     """Return a stable identifier suitable for corpus documents."""
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
+
+
+PDF_GLYPHS = re.compile("[\ue000-\uf8ff\u25aa\u25e6\u2022]")
+
+
+def _pdf_text(path: Path) -> str:
+    """Return the extracted text of a PDF, or an empty string when absent."""
+    if not path.is_file():
+        return ""
+    text = " ".join(page.extract_text() or "" for page in PdfReader(path).pages)
+    return PDF_GLYPHS.sub(" ", text)
+
+
+def _contact_documents(content_dir: Path) -> list[dict[str, str] | None]:
+    """Describe every public contact channel listed on the Contact page."""
+    channels = _read_json(content_dir / "contact.json")
+    lines = [
+        (
+            f'Email: {channel["href"].removeprefix("mailto:")}'
+            if channel["href"].startswith("mailto:")
+            else f'{channel["label"]}: {channel["href"]}'
+        )
+        for channel in channels
+    ]
+    text = (
+        "How to contact Nicolas (Nico) Figueroa Hidalgo, get in touch, reach out, "
+        "or connect with him. "
+        + ". ".join(lines)
+        + ". The portfolio Contact page at /contact/ lists these professional "
+        "profiles and ways to connect, including a contact form."
+    )
+    return [_document("contact-channels", "Contact Nicolas", text, "/contact/")]
+
+
+def _site_documents(content_dir: Path) -> list[dict[str, str] | None]:
+    """Describe the portfolio pages and navigation."""
+    pages = _read_json(content_dir / "pages.json")
+    navigation = _read_json(content_dir / "navigation.json")
+    documents = [
+        _document(
+            f'site-page-{page["slug"]}',
+            f'{page["title"]} page',
+            f'The {page["title"]} page of the portfolio (/{page["slug"]}/): '
+            f'{page["description"]}',
+            f'/{page["slug"]}/',
+        )
+        for page in pages
+    ]
+    documents.append(
+        _document(
+            "site-navigation",
+            "Portfolio navigation",
+            "The nicolas-figueroa.me portfolio site is organized into these sections: "
+            + "; ".join(f'{item["label"]} at {item["href"]}' for item in navigation)
+            + ".",
+            "/",
+        )
+    )
+    return documents
+
+
+def _full_text_documents(
+    content_dir: Path,
+    evidence_by_id: dict[str, dict[str, Any]],
+    linkedin_url: str,
+) -> list[dict[str, str] | None]:
+    """Index the full text of the public resume, presentations, and LinkedIn export."""
+    documents: list[dict[str, str] | None] = []
+    for evidence_id in FULL_TEXT_EVIDENCE_IDS:
+        record = evidence_by_id.get(evidence_id)
+        if not record:
+            continue
+        documents.append(
+            _document(
+                f"fulltext-{evidence_id}",
+                f'{record["title"]} (full text)',
+                _pdf_text(content_dir / record["file"]),
+                f"/evidence/{evidence_id}.pdf",
+            )
+        )
+    documents.append(
+        _document(
+            "fulltext-linkedin-profile",
+            "LinkedIn profile (full text)",
+            _pdf_text(content_dir / LINKEDIN_EXPORT),
+            linkedin_url,
+        )
+    )
+    return documents
+
+
+def _external_documents(content_dir: Path) -> list[dict[str, str] | None]:
+    """Describe the snapshotted public GitHub and YouTube activity."""
+    snapshot_path = content_dir / "external-sources.json"
+    if not snapshot_path.is_file():
+        return []
+    snapshot = _read_json(snapshot_path)
+    github = snapshot["github"]
+    youtube = snapshot["youtube"]
+    repositories = " ".join(
+        f'{repo["name"]} ({repo["url"]})'
+        + (f', {repo["language"]}' if repo["language"] else "")
+        + f', last updated {repo["updatedAt"]}'
+        + (f': {repo["description"]}' if repo["description"] else "")
+        + "."
+        for repo in github["repositories"]
+    )
+    documents: list[dict[str, str] | None] = [
+        _document(
+            "github-profile",
+            "GitHub profile and repositories",
+            f'Nicolas Figueroa\'s GitHub profile is {github["profileUrl"]}. '
+            f'Bio: {github["bio"]} '
+            f'Public repositories: {github["publicRepos"]}. '
+            f'Account created {github["createdAt"]}. Repositories: {repositories}',
+            github["profileUrl"],
+        ),
+        _document(
+            "youtube-channel",
+            "Nomadant's Point of View YouTube channel",
+            f"Nicolas publishes videos on his YouTube channel, Nomadant's Point of View, "
+            f'at {youtube["channelUrl"]}. Videos: '
+            + " ".join(
+                f'"{video["title"]}" ({video["publishedAt"]}, {video["url"]}).'
+                for video in youtube["videos"]
+            ),
+            youtube["channelUrl"],
+        ),
+    ]
+    documents.extend(
+        _document(
+            f'youtube-video-{_slug(video["title"])}',
+            video["title"],
+            f'YouTube video by Nicolas Figueroa, published {video["publishedAt"]}: '
+            f'"{video["title"]}". {video["description"]}',
+            video["url"],
+        )
+        for video in youtube["videos"]
+    )
+    return documents
+
 
 def _document(
     document_id: str,
@@ -41,6 +197,7 @@ def _document(
         "source": source,
     }
 
+
 def build_corpus(content_dir: Path = CONTENT_DIR) -> list[dict[str, str]]:
     """Collect verified profile, certification, and project content."""
     profile = _read_json(content_dir / "profile.json")
@@ -51,7 +208,11 @@ def build_corpus(content_dir: Path = CONTENT_DIR) -> list[dict[str, str]]:
     documents: list[dict[str, str]] = []
 
     profile_documents = [
-        ("profile-summary", "Professional profile", f'{profile["headline"]}. {profile["summary"]}'),
+        (
+            "profile-summary",
+            "Professional profile",
+            f'{profile["headline"]}. {profile["summary"]}',
+        ),
         (
             "professional-experience",
             "Professional experience",
@@ -139,13 +300,23 @@ def build_corpus(content_dir: Path = CONTENT_DIR) -> list[dict[str, str]]:
             f'certification-{_slug(certification["name"])}',
             certification["name"],
             " ".join(
-                part for part in (
+                part
+                for part in (
                     f'{certification["name"]}. Issuer: {certification["institution"]}.',
-                    f'Issued / completed: {certification["issuedOn"]}.' if certification.get("issuedOn") else "",
-                    f'Expires: {certification["expiresOn"]}.' if certification.get("expiresOn") else "",
+                    (
+                        f'Issued / completed: {certification["issuedOn"]}.'
+                        if certification.get("issuedOn")
+                        else ""
+                    ),
+                    (
+                        f'Expires: {certification["expiresOn"]}.'
+                        if certification.get("expiresOn")
+                        else ""
+                    ),
                     certification.get("detail", ""),
                     credential,
-                ) if part
+                )
+                if part
             ),
             certification.get("credentialUrl") or certification["source"],
         )
@@ -189,7 +360,7 @@ def build_corpus(content_dir: Path = CONTENT_DIR) -> list[dict[str, str]]:
     for achievement in profile.get("achievements", []):
         source_id = next(iter(achievement.get("evidenceIds", [])), None)
         source_record = evidence_by_id.get(source_id)
-        source = f'/evidence/{source_id}.pdf' if source_record else profile["source"]
+        source = f"/evidence/{source_id}.pdf" if source_record else profile["source"]
         item = _document(
             f'achievement-{_slug(achievement["title"])}',
             achievement["title"],
@@ -242,7 +413,17 @@ def build_corpus(content_dir: Path = CONTENT_DIR) -> list[dict[str, str]]:
             if item:
                 documents.append(item)
 
+    for item in (
+        *_contact_documents(content_dir),
+        *_site_documents(content_dir),
+        *_full_text_documents(content_dir, evidence_by_id, profile["source"]),
+        *_external_documents(content_dir),
+    ):
+        if item:
+            documents.append(item)
+
     return documents
+
 
 def main() -> None:
     """Write the source corpus used by the chunking step."""

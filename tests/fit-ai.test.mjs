@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { beforeEach, test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { analyzeFitWithAI, fitSources, FitAnalysisError, jobPassages,
   validateClassification, validateModelAssessment } from "../src/server/fit-ai.mjs";
-import { handleFitAnalysis } from "../functions/check-nicos-fit.mjs";
+import fitHandler, { handleFitAnalysis } from "../functions/check-nicos-fit.mjs";
 import { summarizeFit } from "../src/scripts/fit-summary.mjs";
+import { resetOpenAICreditsCircuit } from "../src/server/openai-credits.mjs";
+
+beforeEach((t) => {
+  resetOpenAICreditsCircuit();
+  const names = ["OPENAI_FREE_CREDITS_ONLY", "OPENAI_CALLS_ENABLED",
+    "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED"];
+  const previous = new Map(names.map((name) => [name, process.env[name]]));
+  for (const name of names) delete process.env[name];
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    resetOpenAICreditsCircuit();
+  });
+});
 
 const source = fitSources.find((item) => item.title === "Python");
 const job = `About the job
@@ -74,6 +91,7 @@ function assessmentPayload(value) {
 function mockedOptions(classified = classification(), assessed = assessment()) {
   const calls = [];
   return { calls, apiKey: "test-only", model: "gpt-4.1-mini",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (url, init) => {
       const body = JSON.parse(init.body);
       calls.push({ url, body });
@@ -139,6 +157,88 @@ test("LLM Fit scores only classified criteria and derives every report surface f
   assert.ok(summary.paragraph.endsWith(result.summary));
 });
 
+test("Fit defaults to GPT-4.1 mini's recommended replacement and honors a model override", async () => {
+  const previous = process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_MODEL;
+  try {
+    const options = mockedOptions();
+    delete options.model;
+    await analyzeFitWithAI(job, options);
+    assert.equal(options.calls[0].body.model, "gpt-6-luna");
+
+    process.env.OPENAI_MODEL = "gpt-6.2-sol";
+    const overridden = mockedOptions();
+    delete overridden.model;
+    await analyzeFitWithAI(job, overridden);
+    assert.equal(overridden.calls[0].body.model, "gpt-6.2-sol");
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_MODEL;
+    else process.env.OPENAI_MODEL = previous;
+  }
+});
+
+test("Fit fails closed without operator opt-in and makes no provider request", async () => {
+  delete process.env.OPENAI_FREE_CREDITS_ONLY;
+  let calls = 0;
+  await assert.rejects(
+    () => analyzeFitWithAI(job, {
+      apiKey: "test-only",
+      fetchImpl: async () => { calls += 1; throw new Error("must not be called"); },
+    }),
+    (error) => error instanceof FitAnalysisError && error.code === "provider_cost_guard",
+  );
+  assert.equal(calls, 0);
+});
+
+test("Fit uses the real operator gate for both mocked provider calls", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  const options = mockedOptions();
+  delete options.isOpenAIEnabled;
+  const result = await analyzeFitWithAI(job, options);
+  assert.equal(result.assessmentMode, "llm-grounded");
+  assert.equal(options.calls.length, 2);
+});
+
+test("Fit stops further requests in the process after provider 402 or 429", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  for (const status of [402, 429]) {
+    resetOpenAICreditsCircuit();
+    let calls = 0;
+    const options = {
+      apiKey: "test-only",
+      fetchImpl: async () => { calls += 1; return new Response("", { status }); },
+    };
+    await assert.rejects(() => analyzeFitWithAI(job, options), FitAnalysisError);
+    assert.equal(calls, 1);
+    await assert.rejects(
+      () => analyzeFitWithAI(job, options),
+      (error) => error instanceof FitAnalysisError && error.code === "provider_credit_stop",
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test("Fit stops after an assessment-stage provider failure", async () => {
+  process.env.OPENAI_CALLS_ENABLED = "true";
+  process.env.OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED = "true";
+  for (const status of [402, 429]) {
+    resetOpenAICreditsCircuit();
+    const mock = mockedOptions();
+    let calls = 0;
+    const options = { apiKey: "test-only", fetchImpl: async (url, init) => {
+      calls += 1;
+      return calls === 1 ? mock.fetchImpl(url, init) : new Response("", { status });
+    } };
+    await assert.rejects(() => analyzeFitWithAI(job, options), FitAnalysisError);
+    assert.equal(calls, 2);
+    await assert.rejects(() => analyzeFitWithAI(job, options),
+      (error) => error instanceof FitAnalysisError && error.code === "provider_credit_stop");
+    assert.equal(calls, 2);
+  }
+});
+
 test("classification preserves benefits-administration work and genuine preferences, independent of headings", async () => {
   const description = "We value experience administering employee benefits. Python preferred.Benefits: parental leave.";
   const classified = { items: [
@@ -160,9 +260,14 @@ test("classification preserves benefits-administration work and genuine preferen
   assert.match(summarizeFit(result).learningTime, /Not estimable/);
 });
 
-test("classification rejects conflicting duplicates, invalid categories and missing passages", () => {
+test("classification normalizes conflicting duplicate categories and rejects invalid shapes", () => {
+  const conflicting = classification();
+  conflicting.items.push({
+    ...conflicting.items[0],
+    category: "Education",
+  });
+  assert.doesNotThrow(() => validateClassification(passagePayload(conflicting), job));
   for (const mutate of [
-    (value) => { value.items.push({ ...value.items[0], category: "Education" }); },
     (value) => { value.items[0].category = "Unknown"; },
     (value) => { value.items[0].importance = "informational"; },
     (value) => { value.items[5].importance = "required"; },
@@ -198,8 +303,40 @@ test("classification merges repeated requirements before assessment and retains 
   assert.match(classified[0].sourceText, /Python preferred\.\nPython required\./);
   const lines = Array.from({ length: 161 }, (_value, index) => `Line ${index + 1}`);
   const passages = jobPassages(lines.join("\n"));
-  assert.ok(passages.length <= 80);
+  assert.ok(passages.length <= 16);
   assert.equal(passages.map((passage) => passage.text).join("\n"), lines.join("\n"));
+});
+
+test("large job descriptions are assessed in parallel batches within one shared budget", async () => {
+  const description = Array.from({ length: 45 }, (_value, index) => `Skill ${index + 1} required.`).join("\n");
+  const passages = jobPassages(description);
+  assert.equal(passages.length, 15);
+  const classified = { passages: Object.fromEntries(passages.map((passage) => [passage.id,
+    passage.text.split("\n").map((line) => item(line, line))])) };
+  const calls = [];
+  let inFlight = 0;
+  let peak = 0;
+  const result = await analyzeFitWithAI(description, { apiKey: "test-only", model: "gpt-6-luna",
+    isOpenAIEnabled: () => true,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      if (calls.length === 1) return modelResponse(classified);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      const { requirements } = JSON.parse(body.input);
+      return modelResponse({ summary: `Batch of ${requirements.length}.`, assessments: Object.fromEntries(
+        requirements.map((entry) => [entry.id, { matchType: "none", confidence: 0.5, rationale: "Not documented.", citations: [] }])) });
+    } });
+  assert.equal(result.requirements.length, 45);
+  const batches = calls.slice(1).map((body) => JSON.parse(body.input).requirements.length);
+  assert.deepEqual(batches, [9, 9, 9, 9, 9]);
+  assert.equal(peak, 5);
+  assert.ok(calls.every((body) => body.reasoning?.effort === "low"));
+  assert.match(calls[1].instructions, /one batch/);
+  assert.equal(result.summary, Array(5).fill("Batch of 9.").join(" "));
 });
 
 test("all categories enforce scoring eligibility independent of job wording", () => {
@@ -268,7 +405,23 @@ test("punctuated concept keys are normalized without losing technology distincti
   assert.deepEqual(classified.map((entry) => entry.id), ["requirement-1", "requirement-2", "requirement-3"]);
 });
 
-test("the complete pasted TCS description produces a report with all criteria assessed once", async () => {
+test("deployed Fit handler begins a streaming JSON response immediately", async () => {
+  const response = await fitHandler(new Request(
+    "https://portfolio.test/.netlify/functions/check-nicos-fit",
+  ));
+  assert.match(response.headers.get("content-type"), /application\/json/);
+  assert.ok(response.body instanceof ReadableStream);
+  const payload = await response.json();
+  assert.equal(payload.error, "Method not allowed.");
+});
+
+test("the complete pasted TCS description produces a report with all criteria assessed once", async (t) => {
+  const previousInteractionSecret = process.env.INTERACTION_ID_SECRET;
+  process.env.INTERACTION_ID_SECRET = "test-only-interaction-signing-key-32";
+  t.after(() => {
+    if (previousInteractionSecret === undefined) delete process.env.INTERACTION_ID_SECRET;
+    else process.env.INTERACTION_ID_SECRET = previousInteractionSecret;
+  });
   const description = await readFile(new URL("./fixtures/tcs-developer.txt", import.meta.url), "utf8");
   const calls = [];
   const response = await handleFitAnalysis(new Request("https://test.local/fit", {
@@ -276,6 +429,7 @@ test("the complete pasted TCS description produces a report with all criteria as
     body: JSON.stringify({ jobDescription: description }),
   }), { ip: "fit-tcs-complete" }, {
     apiKey: "test-only",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (_url, init) => {
       const request = JSON.parse(init.body);
       calls.push(request);
@@ -300,11 +454,14 @@ test("the complete pasted TCS description produces a report with all criteria as
   });
   const result = await response.json();
   assert.equal(response.status, 200, JSON.stringify(result));
-  assert.ok(result.requirements.length >= 10);
+  assert.match(result.interactionId, /^[A-Za-z0-9_-]{1,212}\.[A-Za-z0-9_-]{43}$/);
+  // The mock classifies each passage as one item; lines are grouped into at most 16 passages.
+  assert.ok(JSON.parse(calls[0].input).passages.length <= 16);
+  assert.ok(result.requirements.length >= 5);
   assert.ok(result.excludedContent.length >= 8);
   assert.ok(!result.requirements.some((entry) => /salary|parental|reimbursement|insurance/i.test(entry.sourceText)));
   assert.equal(new Set(result.requirements.map((entry) => entry.id)).size, result.requirements.length);
-  const requiredIds = calls[1].text.format.schema.properties.assessments.required;
+  const requiredIds = calls.slice(1).flatMap((call) => call.text.format.schema.properties.assessments.required);
   assert.deepEqual(requiredIds, result.requirements.map((entry) => entry.id));
 });
 
@@ -312,15 +469,17 @@ test("AI errors produce explicit failures with no deterministic fallback or scor
   const loggedErrors = t.mock.method(console, "error", () => {});
   for (const [label, fetchImpl] of [
     ["unavailable", async () => new Response("", { status: 429 })],
+    ["credit exhaustion", async () => new Response("", { status: 402 })],
     ["network", async () => { throw new TypeError("network disconnected"); }],
     ["incomplete", async () => modelResponse(classification(), { status: "incomplete" })],
     ["refusal", async () => Response.json({ status: "completed", output: [{ content: [{ type: "refusal" }] }] })],
     ["malformed", async () => Response.json({ status: "completed", output: [{ content: [{ type: "output_text", text: "not JSON" }] }] })],
     ["missing-passages", async () => modelResponse({ passages: {} })],
   ]) {
+    resetOpenAICreditsCircuit();
     const response = await handleFitAnalysis(new Request("https://test.local/fit", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobDescription: job }),
-    }), { ip: `fit-ai-${label}` }, { apiKey: "test-only", fetchImpl });
+    }), { ip: `fit-ai-${label}` }, { apiKey: "test-only", fetchImpl, isOpenAIEnabled: () => true });
     const payload = await response.json();
     assert.ok(response.status >= 500, label);
     assert.ok(payload.error, label);
@@ -328,6 +487,7 @@ test("AI errors produce explicit failures with no deterministic fallback or scor
   }
   assert.deepEqual(loggedErrors.mock.calls.map((call) => call.arguments), [
     ["Fit assessment failed", { code: "service_http_429" }],
+    ["Fit assessment failed", { code: "service_http_402" }],
     ["Fit assessment failed", { code: "service_unavailable" }],
     ["Fit assessment failed", { code: "classification_incomplete" }],
     ["Fit assessment failed", { code: "invalid_assessment" }],

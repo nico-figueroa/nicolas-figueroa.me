@@ -4,6 +4,11 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 import { handleGuide } from "./functions/ai-guide.mjs";
 import { handleFitAnalysis } from "./functions/check-nicos-fit.mjs";
+import interactionFeedbackHandler from "./functions/interaction-feedback.mjs";
+import { handleInteractionEvent } from "./functions/interaction-event.mjs";
+import ownerDashboardHandler from "./functions/owner-dashboard.mjs";
+import ownerControlHandler from "./functions/owner-control.mjs";
+import ownerExportHandler from "./functions/owner-export.mjs";
 
 // Function to handle local Netlify functions during development.
 // Intercepts requests to Netlify function endpoints and routes them to the appropriate handler.
@@ -11,6 +16,11 @@ function localNetlifyFunctions() {
   const handlers = new Map([
     ["/.netlify/functions/ai-guide", handleGuide],
     ["/.netlify/functions/check-nicos-fit", handleFitAnalysis],
+    ["/.netlify/functions/interaction-feedback", interactionFeedbackHandler],
+    ["/.netlify/functions/interaction-event", handleInteractionEvent],
+    ["/.netlify/functions/owner-dashboard", ownerDashboardHandler],
+    ["/.netlify/functions/owner-control", ownerControlHandler],
+    ["/.netlify/functions/owner-export", ownerExportHandler],
   ]);
 
   return {
@@ -32,7 +42,7 @@ function localNetlifyFunctions() {
           }
           const method = request.method || "GET";
           const hasBody = method !== "GET" && method !== "HEAD";
-          const webRequest = new Request(new URL(request.url || "/", "http://localhost"), {
+          const webRequest = new Request(new URL(request.url || "/", `http://${request.headers.host || "localhost"}`), {
             method,
             headers,
             ...(hasBody ? { body: request, duplex: "half" } : {}),

@@ -1,5 +1,15 @@
 # AI Guide Specification
 
+> **Specification status:** The sections below are historical product/design
+> material, not proof that each proposed behavior is implemented. Current code
+> uses Netlify Database exact vector retrieval and may use OpenAI to synthesize an
+> answer from retrieved evidence. Citation checks match exact quote text but do
+> not semantically verify support. Generation failure returns evidence-only
+> excerpts; retrieval/configuration failure returns Resume, Projects, and
+> Experience links. There is no local RAG fallback. See
+> [implemented design](./ARCHITECTURE.md) and
+> [current architecture](./ARCHITECTURE.md).
+
 ## Name
 
 The Guide
@@ -54,16 +64,20 @@ Suggested Follow-up Questions
 
 ---
 
-# Hard Rules
+# Historical product principles (not runtime guarantees)
 
-No hallucinations.
+Avoid unsupported claims.
 
-No unsupported claims.
+The application cannot guarantee that generated text is free of unsupported
+claims; quote-text validation is not semantic verification.
 
-Always cite sources.
+Provide citations with exact supporting quote text.
 
 Never fabricate experience.
 
-When OpenAI is unavailable or unconfigured, return only matching local source excerpts and clearly label the response as evidence-only. If retrieval finds no source, state that no supported answer was found. Do not retain visitor questions.
+Historical requirement: when the former local retrieval path was used, it
+returned matching local excerpts without OpenAI. This behavior is not the
+current runtime fallback. The response template and additional sources listed
+above are not all current implementation guarantees.
 
 The corpus and embeddings are prepared by Python scripts. The live Netlify endpoint uses the approved Node.js runtime exception recorded in `DECISIONS.md` (ADR-005).
