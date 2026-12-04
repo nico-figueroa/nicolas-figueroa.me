@@ -18,10 +18,16 @@ import NetworkMap from "../components/NetworkMap.astro";
       <p class="mt-6 max-w-2xl text-xl leading-8 text-[var(--text)]">
         {profile.headline}
       </p>
-      <p class="mt-4 max-w-2xl text-base leading-7 text-[var(--muted)]">{site.introduction}</p>
+      <p class="mt-4 max-w-2xl text-base leading-7 text-[var(--muted)]">
+        {site.introduction}
+      </p>
       <div class="mt-9 flex flex-wrap gap-4">
-        <a class="button button-primary" href={site.primaryAction.href}>{site.primaryAction.label}</a>
-        <a class="button button-secondary" href={site.secondaryAction.href}>{site.secondaryAction.label}</a>
+        <a class="button button-primary" href={site.primaryAction.href}>
+          {site.primaryAction.label}
+        </a>
+        <a class="button button-secondary" href={site.secondaryAction.href}>
+          {site.secondaryAction.label}
+        </a>
       </div>
     </div>
     <NetworkMap />

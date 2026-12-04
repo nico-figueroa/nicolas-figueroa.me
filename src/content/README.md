@@ -13,4 +13,4 @@ Keep portfolio copy and metadata in this directory rather than in route componen
 
 Keep claims tied to the source links in the content. Replace or remove placeholder copy only when verified information is available.
 
-Profile details are sourced from the LinkedIn profile export and cite the canonical LinkedIn URL; project details are sourced from GitHub repository READMEs. The public profile content omits the exported home address and mobile number. Production links are maintained with each project so frontend, API, and live-app deployments remain discoverable.
+Profile details are sourced from the LinkedIn profile export and cite the canonical LinkedIn URL; project details are sourced from GitHub repository READMEs. The rendered profile pages omit the exported home address and mobile number, but the Guide corpus indexes the full `resume/LinkedIn_Profile.pdf` export, including those details, at the owner's direction. `external-sources.json` is a snapshot of public GitHub and YouTube data written by `scripts/fetch_external_sources.py`. Production links are maintained with each project so frontend, API, and live-app deployments remain discoverable.

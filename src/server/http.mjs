@@ -75,8 +75,14 @@ export function sanitizeText(value, maximumLength) {
 }
 
 // Consume a rate limit token for the given identifier, returning whether the request is allowed and the retry-after time
-export function consumeRateLimit(identifier, now = Date.now()) {
-  const key = createHash("sha256").update(String(identifier || "unknown")).digest("hex");
+export function consumeRateLimit(
+  identifier,
+  now = Date.now(),
+  scope = "default",
+) {
+  const key = createHash("sha256")
+    .update(`${String(scope || "default")}:${String(identifier || "unknown")}`)
+    .digest("hex");
   if (requestWindows.size > 1_024) {
     for (const [storedKey, window] of requestWindows) {
       if (now - window.startedAt >= WINDOW_MS) requestWindows.delete(storedKey);
@@ -94,7 +100,10 @@ export function consumeRateLimit(identifier, now = Date.now()) {
   if (current.count >= REQUEST_LIMIT) {
     return {
       allowed: false,
-      retryAfter: Math.max(1, Math.ceil((WINDOW_MS - (now - current.startedAt)) / 1000)),
+      retryAfter: Math.max(
+        1,
+        Math.ceil((WINDOW_MS - (now - current.startedAt)) / 1000),
+      ),
     };
   }
   current.count += 1;
@@ -103,5 +112,7 @@ export function consumeRateLimit(identifier, now = Date.now()) {
 
 // Generate a unique identifier for the request, typically based on the client's IP address
 export function requestIdentifier(request, context) {
-  return context?.ip || request.headers.get("x-nf-client-connection-ip") || "unknown";
+  return (
+    context?.ip || request.headers.get("x-nf-client-connection-ip") || "unknown"
+  );
 }

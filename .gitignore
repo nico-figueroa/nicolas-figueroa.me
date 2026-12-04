@@ -228,10 +228,20 @@ dist/
 
 # Local environment variables
 .env.*
+!.env.example
 .env
+.env.example
 
 # Frontend test output
 playwright-report/
 test-results/
 data/source_content.json
 data/*.tmp
+
+# Agents
+agents/_cache/
+agents/_temp/
+.agents/
+.claude/
+.github/
+skills-lock.json

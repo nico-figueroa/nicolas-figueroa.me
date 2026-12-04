@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import io
+import json
+import os
+import urllib.error
 from unittest.mock import patch
+
+import pytest
 
 from scripts.build_corpus import CONTENT_DIR, build_corpus
 from scripts.chunk_content import chunk_documents, chunk_text
-from scripts.generate_embeddings import generate
+from scripts.fetch_external_sources import parse_youtube_feed
+from scripts.generate_embeddings import generate, request_embeddings
 
 
 def test_corpus_contains_sourced_profile_and_project_content() -> None:
@@ -29,14 +36,57 @@ def test_corpus_contains_sourced_profile_and_project_content() -> None:
         in by_id["profile-summary"]["source"]
     )
     assert all(
-        document["source"].startswith(("https://", "/"))
-        for document in documents
+        document["source"].startswith(("https://", "/")) for document in documents
     )
     assert "evidence-wes-report" in by_id
     assert by_id["evidence-wes-report"]["source"] == "/evidence/wes-report.pdf"
     assert "evidence-presentation-process-variation" in by_id
     assert by_id["about-timeline-2000-2003"]["source"] == "/about/"
     assert "Linux servers" in by_id["about-timeline-2000-2003"]["text"]
+
+
+def test_corpus_indexes_contact_site_full_text_and_external_sources() -> None:
+    """Basic visitor questions such as how to reach Nico are answerable."""
+    by_id = {document["id"]: document for document in build_corpus(CONTENT_DIR)}
+
+    contact = by_id["contact-channels"]
+    assert contact["source"] == "/contact/"
+    assert "nico.figueroa.hidalgo@outlook.com" in contact["text"]
+    assert "https://www.linkedin.com/in/nicolas-figueroa-hidalgo" in contact["text"]
+    assert by_id["site-page-the-guide"]["source"] == "/the-guide/"
+    assert "/check-fit/" in by_id["site-navigation"]["text"]
+    assert by_id["fulltext-resume-pdf"]["source"] == "/evidence/resume-pdf.pdf"
+    assert len(by_id["fulltext-presentation-process-variation"]["text"].split()) > 1000
+    assert "\uf0a7" not in by_id["fulltext-presentation-ingeniero-forastero"]["text"]
+    assert by_id["fulltext-linkedin-profile"]["source"].startswith(
+        "https://www.linkedin.com/in/"
+    )
+    assert "fulltext-uw-transcript" not in by_id
+    assert by_id["github-profile"]["source"] == "https://github.com/nico-figueroa"
+    assert "Trip_Planner_AI_Agent" in by_id["github-profile"]["text"]
+    assert "AI Doesn't Have a Trust Problem" in by_id["youtube-channel"]["text"]
+    assert by_id["youtube-video-cybersecurity-is-just-common-sense"][
+        "source"
+    ].startswith("https://www.youtube.com/watch?v=")
+
+
+def test_youtube_feed_parser_reads_titles_links_and_descriptions() -> None:
+    """The snapshot script extracts public video metadata from the Atom feed."""
+    feed = b"""<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:media="http://search.yahoo.com/mrss/">
+      <entry><title>Video</title><link rel="alternate" href="https://www.youtube.com/watch?v=abc"/>
+      <published>2026-11-11T00:00:00+00:00</published>
+      <media:group><media:description> About it </media:description></media:group>
+      </entry></feed>"""
+
+    assert parse_youtube_feed(feed) == [
+        {
+            "title": "Video",
+            "url": "https://www.youtube.com/watch?v=abc",
+            "publishedAt": "2026-11-11",
+            "description": "About it",
+        }
+    ]
 
 
 def test_chunk_text_overlaps_without_losing_words() -> None:
@@ -110,3 +160,72 @@ def test_generate_batches_and_keeps_embedding_ids() -> None:
         {"id": "one", "vector": [1.0, 0.0]},
         {"id": "two", "vector": [0.0, 1.0]},
     ]
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        {},
+        {"OPENAI_FREE_CREDITS_ONLY": "true"},
+        {"OPENAI_CALLS_ENABLED": "true"},
+        {"OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true"},
+        {
+            "OPENAI_CALLS_ENABLED": "true",
+            "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "TRUE",
+        },
+    ],
+)
+def test_embedding_request_fails_closed_without_both_flags(
+    flags: dict[str, str],
+) -> None:
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch("scripts.generate_embeddings.urllib.request.urlopen") as urlopen,
+    ):
+        with pytest.raises(RuntimeError, match="provider spending limit"):
+            request_embeddings(["synthetic text"], "test-key-not-used", "test-model")
+        urlopen.assert_not_called()
+
+
+def test_embedding_request_uses_operator_opt_in_with_mocked_provider() -> None:
+    flags = {
+        "OPENAI_CALLS_ENABLED": "true",
+        "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true",
+    }
+    response = io.BytesIO(
+        json.dumps({"data": [{"index": 0, "embedding": [1.0]}]}).encode()
+    )
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch(
+            "scripts.generate_embeddings.urllib.request.urlopen", return_value=response
+        ) as urlopen,
+    ):
+        assert request_embeddings(["synthetic"], "test-key-not-used", "test-model") == [
+            [1.0]
+        ]
+        assert urlopen.call_count == 1
+        request = urlopen.call_args.args[0]
+        assert json.loads(request.data)["input"] == ["synthetic"]
+
+
+@pytest.mark.parametrize("status", [402, 429])
+def test_embedding_batches_stop_on_provider_credit_or_rate_error(status: int) -> None:
+    flags = {
+        "OPENAI_CALLS_ENABLED": "true",
+        "OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED": "true",
+    }
+    corpus = [{"id": str(index), "text": "synthetic"} for index in range(65)]
+    failure = urllib.error.HTTPError(
+        "https://example.invalid", status, "test", {}, None
+    )
+    with (
+        patch.dict(os.environ, flags, clear=True),
+        patch(
+            "scripts.generate_embeddings.urllib.request.urlopen", side_effect=failure
+        ) as urlopen,
+    ):
+        with pytest.raises(RuntimeError, match=f"HTTP {status}"):
+            generate(corpus, "test-key-not-used", "test-model")
+        assert urlopen.call_count == 1
+    failure.close()

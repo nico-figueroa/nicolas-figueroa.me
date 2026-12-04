@@ -28,14 +28,38 @@ export const FIT_PROGRESS_MESSAGES = [
   "Still working on the assessment. Thanks for giving the evidence some airtime.",
 ];
 
-// Starts the fit assessment progress updates, calling the provided update function with messages at regular intervals
+// Waiting copy for The Guide; like Fit's, it is not a claim of measurable backend progress.
+export const GUIDE_PROGRESS_MESSAGES = [
+  "Searching the portfolio for the most relevant sources.",
+  "Flipping through project notes and case studies.",
+  "Matching your question to documented experience.",
+  "Gathering evidence before writing a single word.",
+  "Checking which sources actually answer the question.",
+  "Keeping the answer anchored to cited material.",
+  "Skipping the guesswork and sticking to the record.",
+  "Connecting career chapters that relate to your question.",
+  "Weighing projects, credentials and outcomes.",
+  "Looking for the story behind the facts.",
+  "Leaving out the embellishments, keeping the substance.",
+  "Lining up references so you can verify the details.",
+  "Drafting a clear answer from the selected evidence.",
+  "Making sure every claim has a source to stand on.",
+  "Almost there. Good answers deserve a little patience.",
+  "Still working. Thanks for giving the evidence some airtime.",
+];
+
+// Starts rotating progress updates, calling the provided update function with messages at regular intervals
 // Returns a function to stop the progress updates
-export function startFitProgress(update, initialMessage) {
+export function startFitProgress(
+  update,
+  initialMessage,
+  messages = FIT_PROGRESS_MESSAGES,
+) {
   update(initialMessage);
   let index = 0;
   const timer = setInterval(() => {
-    update(FIT_PROGRESS_MESSAGES[index]);
-    index = (index + 1) % FIT_PROGRESS_MESSAGES.length;
+    update(messages[index]);
+    index = (index + 1) % messages.length;
   }, 3000);
   return () => clearInterval(timer);
 }

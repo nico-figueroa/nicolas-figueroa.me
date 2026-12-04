@@ -1,5 +1,15 @@
 # Implementation Roadmap
 
+> **Historical roadmap:** The phases below are planning notes, not an accurate
+> checklist of remaining work, approved requirements, or a current architecture
+> description. They do not prove that a listed phase is complete or outstanding.
+> In particular, the Guide phase still describes local JSON similarity search;
+> current code uses Netlify Database exact vector retrieval, optional answer synthesis,
+> evidence-only fallback on synthesis failure, and resource links on retrieval
+> failure. See [implemented architecture](./ARCHITECTURE.md),
+> [requirements/status](./PRODUCT_REQUIREMENTS.md), and
+> [implemented architecture](./ARCHITECTURE.md).
+
 Work in phases. Verify functionality, add relevant tests, update documentation, and leave a commit-ready state after each phase.
 
 ## Phase 1 — Foundation

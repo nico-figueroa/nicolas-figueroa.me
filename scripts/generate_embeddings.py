@@ -1,20 +1,28 @@
 """Generate local OpenAI embeddings for the portfolio corpus."""
 
-from __future__ import annotations # Enable postponed evaluation of type annotations
+from __future__ import annotations  # Enable postponed evaluation of type annotations
 
-import argparse # For parsing command-line arguments
+import argparse  # For parsing command-line arguments
 import json
 import os
-import urllib.error # For handling HTTP and URL errors
-import urllib.request # For making HTTP requests
+import urllib.error  # For handling HTTP and URL errors
+import urllib.request  # For making HTTP requests
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS_PATH = ROOT / "data" / "corpus.json" # Path to the corpus JSON file
-OUTPUT_PATH = ROOT / "data" / "embeddings.json" # Path to write generated embeddings
-API_URL = "https://api.openai.com/v1/embeddings" # OpenAI embeddings endpoint
-BATCH_SIZE = 64 # Number of corpus chunks to process per request
+CORPUS_PATH = ROOT / "data" / "corpus.json"  # Path to the corpus JSON file
+OUTPUT_PATH = ROOT / "data" / "embeddings.json"  # Path to write generated embeddings
+API_URL = "https://api.openai.com/v1/embeddings"  # OpenAI embeddings endpoint
+BATCH_SIZE = 64  # Number of corpus chunks to process per request
+
+
+def spending_controls_ready() -> bool:
+    """Require operator opt-in and attestation of the provider limit."""
+    return (
+        os.environ.get("OPENAI_CALLS_ENABLED") == "true"
+        and os.environ.get("OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED") == "true"
+    )
 
 
 def request_embeddings(
@@ -23,6 +31,11 @@ def request_embeddings(
     model: str,
 ) -> list[list[float]]:
     """Request embeddings using the standard-library HTTP client."""
+    if not spending_controls_ready():
+        raise RuntimeError(
+            "Embedding generation is disabled until the owner enables calls "
+            "and confirms the provider spending limit."
+        )
     request_body = json.dumps(
         {"model": model, "input": texts, "encoding_format": "float"}
     ).encode("utf-8")
@@ -78,6 +91,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
     args = parser.parse_args()
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not spending_controls_ready():
+        raise SystemExit(
+            "Embedding generation is disabled until the owner enables calls "
+            "and confirms the provider spending limit."
+        )
     if not api_key:
         raise SystemExit("OPENAI_API_KEY is required to generate embeddings.")
 

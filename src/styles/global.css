@@ -31,8 +31,16 @@ html {
 body {
   min-width: min(20rem, 100%);
   background:
-    radial-gradient(ellipse at 85% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 38rem),
-    radial-gradient(ellipse at 0% 40%, color-mix(in srgb, var(--highlight) 7%, transparent), transparent 32rem),
+    radial-gradient(
+      ellipse at 85% 0%,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      transparent 38rem
+    ),
+    radial-gradient(
+      ellipse at 0% 40%,
+      color-mix(in srgb, var(--highlight) 7%, transparent),
+      transparent 32rem
+    ),
     var(--background);
   color: var(--text);
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
@@ -275,7 +283,9 @@ span.footer-icon {
     display: none;
   }
 
-  html[data-navigation-enhanced="true"] body[data-menu-open="true"] .site-navigation {
+  html[data-navigation-enhanced="true"]
+    body[data-menu-open="true"]
+    .site-navigation {
     display: block;
   }
 
@@ -336,13 +346,47 @@ span.footer-icon {
 }
 
 @keyframes fit-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fit-spinner:not([hidden]) {
     animation: none;
   }
+}
+
+.session-history-entry {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  padding: 0.75rem 1rem;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.session-history-entry:hover,
+.session-history-entry[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.session-history-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.session-history-meta {
+  font-size: 0.875rem;
+  color: var(--muted);
 }
 
 .technology-banners {
@@ -486,7 +530,11 @@ span.footer-icon {
   border: 1px solid var(--line);
   border-radius: 1.5rem;
   background:
-    radial-gradient(ellipse at center, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%),
+    radial-gradient(
+      ellipse at center,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 68%
+    ),
     var(--surface);
 }
 
@@ -546,22 +594,50 @@ span.footer-icon {
   width: 25%;
 }
 
-.network-map-layer[data-layer-index="0"] { --layer-index: 0; }
-.network-map-layer[data-layer-index="1"] { --layer-index: 1; }
-.network-map-layer[data-layer-index="2"] { --layer-index: 2; }
-.network-map-layer[data-layer-index="3"] { --layer-index: 3; }
+.network-map-layer[data-layer-index="0"] {
+  --layer-index: 0;
+}
+.network-map-layer[data-layer-index="1"] {
+  --layer-index: 1;
+}
+.network-map-layer[data-layer-index="2"] {
+  --layer-index: 2;
+}
+.network-map-layer[data-layer-index="3"] {
+  --layer-index: 3;
+}
 
-.network-map-node[data-node-y="160"] { --node-y: calc(160 / 560 * 100%); }
-.network-map-node[data-node-y="230"] { --node-y: calc(230 / 560 * 100%); }
-.network-map-node[data-node-y="300"] { --node-y: calc(300 / 560 * 100%); }
-.network-map-node[data-node-y="370"] { --node-y: calc(370 / 560 * 100%); }
-.network-map-node[data-node-y="440"] { --node-y: calc(440 / 560 * 100%); }
+.network-map-node[data-node-y="160"] {
+  --node-y: calc(160 / 560 * 100%);
+}
+.network-map-node[data-node-y="230"] {
+  --node-y: calc(230 / 560 * 100%);
+}
+.network-map-node[data-node-y="300"] {
+  --node-y: calc(300 / 560 * 100%);
+}
+.network-map-node[data-node-y="370"] {
+  --node-y: calc(370 / 560 * 100%);
+}
+.network-map-node[data-node-y="440"] {
+  --node-y: calc(440 / 560 * 100%);
+}
 
-.network-map-node[data-node-index="0"] { --mobile-node-x: calc(100% / 6); }
-.network-map-node[data-node-index="1"] { --mobile-node-x: 50%; }
-.network-map-node[data-node-index="2"] { --mobile-node-x: calc(500% / 6); }
-.network-map-layer[data-node-count="2"] [data-node-index="0"] { --mobile-node-x: 25%; }
-.network-map-layer[data-node-count="2"] [data-node-index="1"] { --mobile-node-x: 75%; }
+.network-map-node[data-node-index="0"] {
+  --mobile-node-x: calc(100% / 6);
+}
+.network-map-node[data-node-index="1"] {
+  --mobile-node-x: 50%;
+}
+.network-map-node[data-node-index="2"] {
+  --mobile-node-x: calc(500% / 6);
+}
+.network-map-layer[data-node-count="2"] [data-node-index="0"] {
+  --mobile-node-x: 25%;
+}
+.network-map-layer[data-node-count="2"] [data-node-index="1"] {
+  --mobile-node-x: 75%;
+}
 
 .network-map-layer-heading {
   padding-top: 1.5rem;
@@ -699,7 +775,9 @@ span.footer-icon {
   opacity: var(--connection-opacity, 0.675);
   stroke-dasharray: 6 9;
   animation: network-flow 28s linear infinite;
-  transition: stroke-width 1s ease, opacity 1s ease;
+  transition:
+    stroke-width 1s ease,
+    opacity 1s ease;
 }
 
 .network-map[data-phase="backward"] .network-map-connection {
@@ -711,6 +789,22 @@ span.footer-icon {
 
 .network-map[data-training="paused"] .network-map-connection {
   animation-play-state: paused;
+}
+.network-map-connection.connection-weight-1 {
+  stroke-width: 1;
+  opacity: 0.35;
+}
+.network-map-connection.connection-weight-2 {
+  stroke-width: 2;
+  opacity: 0.55;
+}
+.network-map-connection.connection-weight-3 {
+  stroke-width: 3;
+  opacity: 0.78;
+}
+.network-map-connection.connection-weight-4 {
+  stroke-width: 4;
+  opacity: 1;
 }
 
 .network-map-arrow {
@@ -739,7 +833,10 @@ span.footer-icon {
   top: var(--node-y);
   left: 50%;
   transform: translate(-50%, -50%);
-  transition: border-color 160ms ease, translate 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    translate 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .network-map-node:focus-visible {
@@ -771,7 +868,8 @@ span.footer-icon {
     input[type="reset"]:enabled
   ):hover {
     translate: 0 -2px;
-    box-shadow: 0 0.4rem 1.1rem color-mix(in srgb, var(--accent) 20%, transparent);
+    box-shadow: 0 0.4rem 1.1rem
+      color-mix(in srgb, var(--accent) 20%, transparent);
   }
 
   .nav-link:hover {
@@ -782,7 +880,8 @@ span.footer-icon {
   .responsive-card:has(> summary:hover) {
     translate: 0 -2px;
     border-color: color-mix(in srgb, var(--accent) 70%, var(--line));
-    box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--accent) 14%, transparent);
+    box-shadow: 0 0.5rem 1.25rem
+      color-mix(in srgb, var(--accent) 14%, transparent);
   }
 
   .network-map-node:hover {

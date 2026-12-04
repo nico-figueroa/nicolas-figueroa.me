@@ -26,7 +26,9 @@ const { title, description, wide = false, fluid = false } = Astro.props;
     <title>{title} | {site.name}</title>
   </head>
   <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
     <SiteHeader />
     <main
       id="main"
@@ -47,10 +49,20 @@ const { title, description, wide = false, fluid = false } = Astro.props;
                 <a
                   class="button button-secondary w-full"
                   href={item.href}
-                  target={item.href.startsWith("mailto:") ? undefined : "_blank"}
-                  rel={item.href.startsWith("mailto:") ? undefined : "noopener noreferrer"}
+                  target={
+                    item.href.startsWith("mailto:") ? undefined : "_blank"
+                  }
+                  rel={
+                    item.href.startsWith("mailto:")
+                      ? undefined
+                      : "noopener noreferrer"
+                  }
                 >
-                  <span class="footer-icon" data-platform={item.icon} aria-hidden="true"></span>
+                  <span
+                    class="footer-icon"
+                    data-platform={item.icon}
+                    aria-hidden="true"
+                  ></span>
                   {item.label}
                 </a>
               </li>
@@ -60,7 +72,17 @@ const { title, description, wide = false, fluid = false } = Astro.props;
         <section>
           <h2 class="font-semibold text-[var(--text)]">Privacy</h2>
           <a class="button button-secondary mt-3" href="/privacy-policy/">
-            <svg class="footer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <svg
+              class="footer-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
               <path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z" />
               <path d="m8.5 12 2.5 2.5 4.5-5" />
             </svg>
@@ -70,7 +92,17 @@ const { title, description, wide = false, fluid = false } = Astro.props;
         <section>
           <h2 class="font-semibold text-[var(--text)]">Home</h2>
           <a class="button button-secondary mt-3" href="/">
-            <svg class="footer-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <svg
+              class="footer-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
               <path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-8h6v8" />
             </svg>
             Back to Home
@@ -78,10 +110,14 @@ const { title, description, wide = false, fluid = false } = Astro.props;
         </section>
         <section>
           <h2 class="font-semibold text-[var(--text)]">Copyright</h2>
-          <p class="mt-3 text-[var(--muted)]">© {new Date().getFullYear()} {site.name}</p>
+          <p class="mt-3 text-[var(--muted)]">
+            © {new Date().getFullYear()} {site.name}
+          </p>
         </section>
       </div>
     </footer>
+    <script is:inline src="/scripts/interaction-events.js" defer></script>
     <script is:inline src="/scripts/responsive-cards.js" defer></script>
+    <script is:inline src="/scripts/identity-callback.js" defer></script>
   </body>
 </html>

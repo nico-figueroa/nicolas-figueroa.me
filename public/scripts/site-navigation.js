@@ -19,7 +19,10 @@ document.querySelectorAll("#site-navigation a").forEach((link) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && menuToggle?.getAttribute("aria-expanded") === "true") {
+  if (
+    event.key === "Escape" &&
+    menuToggle?.getAttribute("aria-expanded") === "true"
+  ) {
     setMenuOpen(false);
     menuToggle.focus();
   }

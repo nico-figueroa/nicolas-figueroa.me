@@ -22,4 +22,7 @@ desktopCards.addEventListener("change", () => {
     card.open = desktopCards.matches;
   });
 });
-new MutationObserver(initializeCards).observe(document.body, { childList: true, subtree: true });
+new MutationObserver(initializeCards).observe(document.body, {
+  childList: true,
+  subtree: true,
+});

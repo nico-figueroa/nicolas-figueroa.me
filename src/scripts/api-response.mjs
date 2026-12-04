@@ -5,7 +5,7 @@ export async function readApiResponse(response) {
   if (!contentType.toLowerCase().includes("application/json")) {
     await response.body?.cancel();
     throw new Error(
-      "The local API did not return JSON. Start the site with `npm run dev` so Netlify Functions are available.",
+      "The API did not return a JSON response. Check the connection and try again.",
     );
   }
 
@@ -15,7 +15,7 @@ export async function readApiResponse(response) {
   } catch {
     throw new Error("The API returned an invalid JSON response.");
   }
-  if (!response.ok) {
+  if (!response.ok || payload?.error) {
     throw new Error(payload.error || "The request could not be completed.");
   }
   return payload;

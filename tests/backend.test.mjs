@@ -10,7 +10,10 @@ import {
   readFitInput,
   validateJobDescriptionUrl,
 } from "../src/server/fit-input.mjs";
-import { generateGroundedAnswer, rankDocuments } from "../src/server/knowledge.mjs";
+import {
+  generateGroundedAnswer,
+  rankDocuments,
+} from "../src/server/knowledge.mjs";
 import { consumeRateLimit, sanitizeText } from "../src/server/http.mjs";
 
 function jsonRequest(url, payload, headers = {}) {
@@ -21,19 +24,56 @@ function jsonRequest(url, payload, headers = {}) {
   });
 }
 
+function enableFreeCreditsOnly(t) {
+  const previous = process.env.OPENAI_FREE_CREDITS_ONLY;
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.OPENAI_FREE_CREDITS_ONLY;
+    else process.env.OPENAI_FREE_CREDITS_ONLY = previous;
+  });
+}
+
 function pythonFitOptions() {
   const source = fitSources.find((item) => item.title === "Python");
   return {
     apiKey: "test-key",
+    isOpenAIEnabled: () => true,
     fetchImpl: async (_url, init) => {
       const request = JSON.parse(init.body);
-      const result = request.text.format.name === "fit_classification"
-        ? { passages: { "passage-1": [{ key: "python", label: "Python", sourceText: "Python",
-          category: "Technical skill", importance: "required", reason: "Requested programming capability." }] } }
-        : { summary: "Documented Python skills support the requested capability.",
-          assessments: { "requirement-1": { matchType: "direct", confidence: 0.9,
-            rationale: "Python is a documented skill.", citations: [source.id] } } };
-      return Response.json({ status: "completed", output: [{ content: [{ type: "output_text", text: JSON.stringify(result) }] }] });
+      const result =
+        request.text.format.name === "fit_classification"
+          ? {
+              passages: {
+                "passage-1": [
+                  {
+                    key: "python",
+                    label: "Python",
+                    sourceText: "Python",
+                    category: "Technical skill",
+                    importance: "required",
+                    reason: "Requested programming capability.",
+                  },
+                ],
+              },
+            }
+          : {
+              summary:
+                "Documented Python skills support the requested capability.",
+              assessments: {
+                "requirement-1": {
+                  matchType: "direct",
+                  confidence: 0.9,
+                  rationale: "Python is a documented skill.",
+                  citations: [source.id],
+                },
+              },
+            };
+      return Response.json({
+        status: "completed",
+        output: [
+          { content: [{ type: "output_text", text: JSON.stringify(result) }] },
+        ],
+      });
     },
   };
 }
@@ -72,7 +112,10 @@ function makeDocx() {
       "word/document.xml",
       '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Python Engineer and automation</w:t></w:r></w:p></w:body></w:document>',
     ],
-  ].map(([name, text]) => ({ name: Buffer.from(name), data: Buffer.from(text) }));
+  ].map(([name, text]) => ({
+    name: Buffer.from(name),
+    data: Buffer.from(text),
+  }));
   const crc32 = (data) => {
     let crc = 0xffffffff;
     for (const byte of data) {
@@ -122,9 +165,12 @@ function makeDocx() {
 test("local search retrieves cited evidence and rejects unsupported queries", () => {
   const found = rankDocuments("AI Engineer RAG Azure");
   assert.ok(found.some((item) => item.title === "AI Engineering Lessons"));
-  assert.ok(found.every((item) =>
-    item.source.startsWith("https://") || item.source.startsWith("/"),
-  ));
+  assert.ok(
+    found.every(
+      (item) =>
+        item.source.startsWith("https://") || item.source.startsWith("/"),
+    ),
+  );
   assert.deepEqual(rankDocuments("question about an undocumented fact"), []);
 });
 
@@ -132,26 +178,50 @@ test("lexical search covers new evidence records without regenerated embeddings"
   const found = rankDocuments("WES electrical engineering", {
     documents: [
       { id: "older-record", text: "unrelated item" },
-      { id: "new-evidence", text: "World Education Services electrical engineering record" },
+      {
+        id: "new-evidence",
+        text: "World Education Services electrical engineering record",
+      },
     ],
     sourceMetadata: [
-      { id: "older-record", title: "Older record", source: "https://example.test/older" },
-      { id: "new-evidence", title: "WES report", source: "/evidence/wes-report.pdf" },
+      {
+        id: "older-record",
+        title: "Older record",
+        source: "https://example.test/older",
+      },
+      {
+        id: "new-evidence",
+        title: "WES report",
+        source: "/evidence/wes-report.pdf",
+      },
     ],
     vectors: [{ id: "older-record", vector: [1, 0] }],
     queryVector: [0, 1],
   });
 
-  assert.deepEqual(found.map((item) => item.id), ["new-evidence"]);
+  assert.deepEqual(
+    found.map((item) => item.id),
+    ["new-evidence"],
+  );
 });
 
 test("Guide retrieves the business-first approach and scoped Copilot credential", () => {
-  const approach = rankDocuments("simplifying processes tools they already own");
-  assert.ok(approach.some((item) =>
-    item.source === "/about/" && /underlying problem and its root causes/.test(item.text),
-  ));
-  const credentials = rankDocuments("GitHub Copilot Proficient Microsoft badge");
-  const badge = credentials.find((item) => item.source.startsWith("https://www.credly.com/badges/"));
+  const approach = rankDocuments(
+    "simplifying processes tools they already own",
+  );
+  assert.ok(
+    approach.some(
+      (item) =>
+        item.source === "/about/" &&
+        /underlying problem and its root causes/.test(item.text),
+    ),
+  );
+  const credentials = rankDocuments(
+    "GitHub Copilot Proficient Microsoft badge",
+  );
+  const badge = credentials.find((item) =>
+    item.source.startsWith("https://www.credly.com/badges/"),
+  );
   assert.ok(badge);
   assert.match(badge.text, /2026-11-16/);
   assert.match(badge.text, /2027-05-16/);
@@ -159,30 +229,49 @@ test("Guide retrieves the business-first approach and scoped Copilot credential"
 });
 
 test("Fit receives merged positioning, credential limits, and resume outcomes", () => {
-  const overview = fitSources.find((item) => item.kind === "Professional overview");
+  const overview = fitSources.find(
+    (item) => item.kind === "Professional overview",
+  );
   assert.match(overview.text, /Product Builder \| Business Systems Thinker/);
   assert.match(overview.text, /tools already in place/);
-  const badge = fitSources.find((item) => /GitHub Copilot - Proficient/.test(item.title));
+  const badge = fitSources.find((item) =>
+    /GitHub Copilot - Proficient/.test(item.title),
+  );
   assert.match(badge.text, /Issuer: Microsoft/);
   assert.match(badge.text, /Expires: 2027-05-16/);
   assert.match(badge.text, /not an exam-based Microsoft certification/);
   assert.match(badge.url, /^https:\/\/www\.credly\.com\/badges\//);
-  assert.ok(fitSources.some((item) =>
-    item.url === "/evidence/resume-pdf.pdf" && /Agile/.test(item.text),
-  ));
+  assert.ok(
+    fitSources.some(
+      (item) =>
+        item.url === "/evidence/resume-pdf.pdf" && /Agile/.test(item.text),
+    ),
+  );
   assert.ok(fitSources.some((item) => item.title === "AWS cloud fundamentals"));
 });
 
 test("Guide and Fit receive transferable process-improvement skills without ISO skill claims", () => {
   const found = rankDocuments("Gemba walks structured problem solving");
   assert.ok(found.some((item) => /Gemba walks/.test(item.text)));
-  assert.ok(fitSources.some((item) =>
-    item.kind === "Profile: processSimplification" && item.title === "Process simplification",
-  ));
-  assert.ok(fitSources.some((item) =>
-    item.kind === "Profile: continuousImprovement" && item.title === "Gemba walks",
-  ));
-  assert.ok(!fitSources.some((item) => item.kind.startsWith("Profile:") && /\bISO \d/.test(item.text)));
+  assert.ok(
+    fitSources.some(
+      (item) =>
+        item.kind === "Profile: processSimplification" &&
+        item.title === "Process simplification",
+    ),
+  );
+  assert.ok(
+    fitSources.some(
+      (item) =>
+        item.kind === "Profile: continuousImprovement" &&
+        item.title === "Gemba walks",
+    ),
+  );
+  assert.ok(
+    !fitSources.some(
+      (item) => item.kind.startsWith("Profile:") && /\bISO \d/.test(item.text),
+    ),
+  );
 });
 
 test("Guide and Fit cite projects, commercial outputs, and corpus recognition using public evidence", () => {
@@ -197,13 +286,16 @@ test("Guide and Fit cite projects, commercial outputs, and corpus recognition us
       title: "video generator builder (Agensi)",
       url: "https://www.agensi.io/skills/video-generator-builder",
       query: "video generator builder commercially available skill Agensi",
-      content: /commercially available AI agent skill derived from AI Video Studio/,
+      content:
+        /commercially available AI agent skill derived from AI Video Studio/,
     },
     {
       title: "AI Engineering Lessons",
       url: "https://github.com/nico-figueroa/AI_Engineering_Lessons",
-      query: "AI Engineering Lessons capstone banking classification MLP RoBERTa XERJ",
-      content: /banking-classification capstone using MLP and RoBERTa with PII protections/,
+      query:
+        "AI Engineering Lessons capstone banking classification MLP RoBERTa XERJ",
+      content:
+        /banking-classification capstone using MLP and RoBERTa with PII protections/,
     },
     {
       title: "XERJ Corpus Hub selection",
@@ -227,29 +319,52 @@ test("Guide and Fit cite projects, commercial outputs, and corpus recognition us
     assert.equal(source.url, url);
     assert.match(source.text, content);
   }
-  assert.equal(fitSources.find((item) => item.title === "Casa Perla").kind, "Deployed portfolio project");
-  assert.equal(fitSources.find((item) => item.title === "video generator builder (Agensi)").kind, "Published project resource");
-  assert.equal(fitSources.find((item) => item.title === "AI Video Studio").kind, "Repository or academic project");
-  assert.doesNotMatch(JSON.stringify(fitSources), /github\.com\/nico-figueroa\/Nauta/i);
+  assert.equal(
+    fitSources.find((item) => item.title === "Casa Perla").kind,
+    "Deployed portfolio project",
+  );
+  assert.equal(
+    fitSources.find((item) => item.title === "video generator builder (Agensi)")
+      .kind,
+    "Published project resource",
+  );
+  assert.equal(
+    fitSources.find((item) => item.title === "AI Video Studio").kind,
+    "Repository or academic project",
+  );
+  assert.doesNotMatch(
+    JSON.stringify(fitSources),
+    /github\.com\/nico-figueroa\/Nauta/i,
+  );
 });
 
-test("Guide returns evidence-only fallback with the required response fields", async () => {
+test("Guide returns direct resources without local retrieval when Netlify Database is unavailable", async () => {
   const response = await handleGuide(
-    jsonRequest("/guide", { question: "What AI engineering work uses RAG and Azure?" }),
+    jsonRequest("/guide", {
+      question: "What AI engineering work uses RAG and Azure?",
+    }),
     { ip: "guide-test-evidence-only" },
     "",
   );
   const payload = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(payload.aiStatus, "disabled");
+  assert.equal(payload.aiStatus, "unavailable");
   assert.ok(payload.answer);
-  assert.ok(payload.supportingEvidence.length > 0);
-  assert.ok(payload.citations.every((item) =>
-    item.url.startsWith("https://") || item.url.startsWith("/"),
-  ));
-  assert.ok(payload.sources.length > 0);
-  assert.ok(payload.suggestedQuestions.length > 0);
+  assert.equal(payload.supportingEvidence.length, 0);
+  assert.ok(
+    payload.citations.every(
+      (item) => item.url.startsWith("https://") || item.url.startsWith("/"),
+    ),
+  );
+  assert.deepEqual(
+    payload.citations.map((item) => item.title),
+    ["Resume", "Projects", "Experience"],
+  );
+  assert.deepEqual(payload.sources, payload.citations);
+  assert.deepEqual(payload.suggestedQuestions, []);
+  assert.equal(payload.searchMode, "netlify-postgres-unavailable");
+  assert.match(payload.notice, /No local retrieval or AI request was used/);
 });
 
 test("Guide rejects invalid JSON and oversized questions", async () => {
@@ -272,7 +387,7 @@ test("Guide rejects invalid JSON and oversized questions", async () => {
   assert.equal(oversized.status, 400);
 });
 
-test("Guide reports invalid OpenAI configuration without exposing the value", async () => {
+test("Guide does not inspect or expose OpenAI configuration while SQL retrieval is unavailable", async () => {
   const response = await handleGuide(
     jsonRequest("/guide", { question: "What projects involve RAG and Azure?" }),
     { ip: "guide-test-invalid-config" },
@@ -281,8 +396,9 @@ test("Guide reports invalid OpenAI configuration without exposing the value", as
   const payload = await response.json();
 
   assert.equal(payload.aiStatus, "unavailable");
-  assert.match(payload.notice, /OPENAI_API_KEY is invalid/);
+  assert.match(payload.notice, /Netlify Database retrieval is not configured/);
   assert.doesNotMatch(JSON.stringify(payload), /invalid\\nkey-value/);
+  assert.doesNotMatch(JSON.stringify(payload), /OPENAI_API_KEY is invalid/);
 });
 
 test("Fit analysis exposes its formula, documented signals, gaps, and estimate label", () => {
@@ -294,35 +410,59 @@ test("Fit analysis exposes its formula, documented signals, gaps, and estimate l
   assert.match(result.scoreExplanation, /not a hiring probability/);
   assert.ok(result.relevantSkills.includes("Python"));
   assert.ok(result.relevantExperience.includes("Medical devices"));
-  assert.ok(result.relevantExperience.some((item) =>
-    item.includes("Quality Operations Manager — Philips"),
-  ));
+  assert.ok(
+    result.relevantExperience.some((item) =>
+      item.includes("Quality Operations Manager — Philips"),
+    ),
+  );
   assert.ok(result.potentialGaps.includes("Kubernetes"));
   assert.match(result.growthProjection.label, /estimate/i);
   assert.match(result.growthProjection.label, /not a guarantee/i);
   assert.equal(result.growthProjection.levels.length, 3);
   for (const level of result.growthProjection.levels) {
-    assert.deepEqual(level.skills.map((item) => item.skill), result.potentialGaps);
-    assert.ok(level.skills.every((item) => item.months[0] > 0 && item.months[1] >= item.months[0]));
+    assert.deepEqual(
+      level.skills.map((item) => item.skill),
+      result.potentialGaps,
+    );
+    assert.ok(
+      level.skills.every(
+        (item) => item.months[0] > 0 && item.months[1] >= item.months[0],
+      ),
+    );
     assert.match(level.overall.time, /one skill at a time/);
   }
   assert.deepEqual(
     result.growthProjection.levels.map((level) => level.label),
     ["Beginner", "Intermediate", "Advanced"],
   );
-  assert.match(result.growthProjection.basis, /6–8 focused study hours per week/);
-  assert.match(result.growthProjection.basis, /Full-Stack Engineer Career Path in about 3 months/);
-  assert.match(result.growthProjection.basis, /AI Engineer Career Path in about 1 month/);
+  assert.match(
+    result.growthProjection.basis,
+    /6–8 focused study hours per week/,
+  );
+  assert.match(
+    result.growthProjection.basis,
+    /Full-Stack Engineer Career Path in about 3 months/,
+  );
+  assert.match(
+    result.growthProjection.basis,
+    /AI Engineer Career Path in about 1 month/,
+  );
   assert.ok(result.source.startsWith("https://"));
 });
 
 test("Fit growth projections have no fabricated timelines when there are no identified gaps", () => {
-  const result = analyzeFit("Seeking a systems thinker with communication and collaboration skills.");
+  const result = analyzeFit(
+    "Seeking a systems thinker with communication and collaboration skills.",
+  );
 
   assert.deepEqual(result.potentialGaps, []);
-  assert.ok(result.growthProjection.levels.every((level) =>
-    level.skills.length === 0 && level.overall.time === "No identified skill gaps",
-  ));
+  assert.ok(
+    result.growthProjection.levels.every(
+      (level) =>
+        level.skills.length === 0 &&
+        level.overall.time === "No identified skill gaps",
+    ),
+  );
 });
 
 test("Fit recognizes confirmed MLOps and PyTorch evidence without claiming unverified tools", () => {
@@ -335,42 +475,108 @@ Production experience with JAX and/or PyTorch.
 Demonstrable career progression, strong written communication, and the ability to explain complex technical decisions clearly.`);
 
   assert.ok(result.matchScore > 0);
-  assert.ok(result.requirements.some((item) =>
-    item.id === "systems-background" && item.status === "matched",
-  ));
-  assert.ok(result.requirements.some((item) =>
-    item.id === "practical-ml-systems" && item.status === "matched"
-      && /AI_Engineering repository.*practical experience in ML-systems areas/.test(item.evidence),
-  ));
-  assert.ok(result.requirements.some((item) =>
-    item.id === "jax-pytorch-production" && item.status === "matched"
-      && /production experience with PyTorch/.test(item.evidence),
-  ));
+  assert.ok(
+    result.requirements.some(
+      (item) => item.id === "systems-background" && item.status === "matched",
+    ),
+  );
+  assert.ok(
+    result.requirements.some(
+      (item) =>
+        item.id === "practical-ml-systems" &&
+        item.status === "matched" &&
+        /AI_Engineering repository.*practical experience in ML-systems areas/.test(
+          item.evidence,
+        ),
+    ),
+  );
+  assert.ok(
+    result.requirements.some(
+      (item) =>
+        item.id === "jax-pytorch-production" &&
+        item.status === "matched" &&
+        /production experience with PyTorch/.test(item.evidence),
+    ),
+  );
   assert.ok(result.potentialGaps.length > 0);
-  assert.ok(result.potentialGaps.some((item) => /multiple ML-systems areas/i.test(item)));
-  assert.ok(!result.potentialGaps.includes("Hands-on systems engineering background"));
-  assert.ok(!result.potentialGaps.includes("Production experience with JAX or PyTorch"));
-  assert.ok(result.partiallySupportedRequirements.some((item) => /MLOps engineering/i.test(item.label)));
-  assert.ok(result.partiallySupportedRequirements.some((item) => /exact role title/i.test(item.evidence)));
-  assert.ok(!result.potentialGaps.some((item) => /Pallas|Triton|CUDA|CUTLASS|vLLM/i.test(item)));
-  assert.ok(result.growthProjection.levels.every((level) =>
-    level.skills.map((item) => item.skill).join("|") === result.potentialGaps.join("|"),
-  ));
-  assert.ok(!result.requirements.some((item) => ["Pallas", "Triton", "CUDA", "CUTLASS", "JAX", "PyTorch", "vLLM"].includes(item.label)));
+  assert.ok(
+    result.potentialGaps.some((item) =>
+      /multiple ML-systems areas/i.test(item),
+    ),
+  );
+  assert.ok(
+    !result.potentialGaps.includes("Hands-on systems engineering background"),
+  );
+  assert.ok(
+    !result.potentialGaps.includes("Production experience with JAX or PyTorch"),
+  );
+  assert.ok(
+    result.partiallySupportedRequirements.some((item) =>
+      /MLOps engineering/i.test(item.label),
+    ),
+  );
+  assert.ok(
+    result.partiallySupportedRequirements.some((item) =>
+      /exact role title/i.test(item.evidence),
+    ),
+  );
+  assert.ok(
+    !result.potentialGaps.some((item) =>
+      /Pallas|Triton|CUDA|CUTLASS|vLLM/i.test(item),
+    ),
+  );
+  assert.ok(
+    result.growthProjection.levels.every(
+      (level) =>
+        level.skills.map((item) => item.skill).join("|") ===
+        result.potentialGaps.join("|"),
+    ),
+  );
+  assert.ok(
+    !result.requirements.some((item) =>
+      [
+        "Pallas",
+        "Triton",
+        "CUDA",
+        "CUTLASS",
+        "JAX",
+        "PyTorch",
+        "vLLM",
+      ].includes(item.label),
+    ),
+  );
 });
 
 test("Fit limits confirmed PyTorch experience to supported framework requirements", () => {
   for (const framework of ["PyTorch", "JAX and/or PyTorch", "JAX or PyTorch"]) {
-    const result = analyzeFit(`Requirements:\nProduction experience with ${framework}.`);
-    const requirement = result.requirements.find((item) => item.id === "jax-pytorch-production");
-    assert.equal(requirement?.status, "matched", `Expected PyTorch evidence to support ${framework}`);
+    const result = analyzeFit(
+      `Requirements:\nProduction experience with ${framework}.`,
+    );
+    const requirement = result.requirements.find(
+      (item) => item.id === "jax-pytorch-production",
+    );
+    assert.equal(
+      requirement?.status,
+      "matched",
+      `Expected PyTorch evidence to support ${framework}`,
+    );
     assert.match(requirement.evidence, /production experience with PyTorch/);
-    assert.ok(requirement.sources.every((source) => source.kind === "Candidate-confirmed evidence"));
-    assert.ok(!result.requirements.some((item) => item.id === "production-ml-framework"));
+    assert.ok(
+      requirement.sources.every(
+        (source) => source.kind === "Candidate-confirmed evidence",
+      ),
+    );
+    assert.ok(
+      !result.requirements.some(
+        (item) => item.id === "production-ml-framework",
+      ),
+    );
   }
 
   const result = analyzeFit("Requirements:\nProduction experience with JAX.");
-  const requirement = result.requirements.find((item) => item.id === "jax-pytorch-production");
+  const requirement = result.requirements.find(
+    (item) => item.id === "jax-pytorch-production",
+  );
   assert.equal(requirement?.status, "gap");
   assert.deepEqual(requirement.sources, []);
 });
@@ -390,22 +596,37 @@ Experience in litigation and contract drafting preferred.`);
 
   assert.ok(doctor.matchScore < 100);
   assert.ok(doctor.potentialGaps.some((item) => /medical license/i.test(item)));
-  assert.ok(doctor.potentialGaps.some((item) => /board certification/i.test(item)));
-  assert.ok(doctor.potentialGaps.some((item) => /Cobalt Reef Navigation endorsement/i.test(item)));
+  assert.ok(
+    doctor.potentialGaps.some((item) => /board certification/i.test(item)),
+  );
+  assert.ok(
+    doctor.potentialGaps.some((item) =>
+      /Cobalt Reef Navigation endorsement/i.test(item),
+    ),
+  );
   assert.ok(attorney.matchScore < 100);
   assert.ok(attorney.potentialGaps.some((item) => /Juris Doctor/i.test(item)));
   assert.ok(attorney.potentialGaps.some((item) => /bar admission/i.test(item)));
   for (const result of [doctor, attorney]) {
-    assert.ok(result.growthProjection.levels.every((level) =>
-      level.skills.map((item) => item.skill).join("|") === result.potentialGaps.join("|"),
-    ));
+    assert.ok(
+      result.growthProjection.levels.every(
+        (level) =>
+          level.skills.map((item) => item.skill).join("|") ===
+          result.potentialGaps.join("|"),
+      ),
+    );
   }
 });
 
-test("Fit endpoint validates requests and returns the documented result shape", async () => {
-  const response = await handleFitAnalysis(jsonRequest("/fit", {
-    jobDescription: "Looking for Python skills and systems thinking.",
-  }), { ip: "fit-test-response-shape" }, pythonFitOptions());
+test("Fit endpoint validates requests and returns the documented result shape", async (t) => {
+  enableFreeCreditsOnly(t);
+  const response = await handleFitAnalysis(
+    jsonRequest("/fit", {
+      jobDescription: "Looking for Python skills and systems thinking.",
+    }),
+    { ip: "fit-test-response-shape" },
+    pythonFitOptions(),
+  );
   const payload = await response.json();
 
   assert.equal(response.status, 200);
@@ -424,81 +645,165 @@ test("Fit endpoint validates requests and returns the documented result shape", 
 });
 
 test("Fit credits completed higher and equivalent degrees without a false BS gap", () => {
-  for (const minimum of ["BS degree", "B.S. degree", "B.Sc. degree", "Bachelor's degree", "Bachelor’s degree", "BS or higher", "Bachelor's degree in any field"]) {
+  for (const minimum of [
+    "BS degree",
+    "B.S. degree",
+    "B.Sc. degree",
+    "Bachelor's degree",
+    "Bachelor’s degree",
+    "BS or higher",
+    "Bachelor's degree in any field",
+  ]) {
     const result = analyzeFit(`Qualifications:\n${minimum} required.`);
-    const academic = result.requirements.filter((item) => item.category === "Education");
+    const academic = result.requirements.filter(
+      (item) => item.category === "Education",
+    );
     assert.equal(academic.length, 1, minimum);
     assert.equal(academic[0].status, "matched", minimum);
     assert.equal(academic[0].matchType, "exceeds", minimum);
-    assert.match(academic[0].evidence, /Master of Science in Information Management/);
+    assert.match(
+      academic[0].evidence,
+      /Master of Science in Information Management/,
+    );
     assert.equal(result.matchScore, 100, minimum);
     assert.deepEqual(result.potentialGaps, [], minimum);
     assert.ok(!result.requirements.some((item) => item.id === "role-title"));
   }
-  const engineering = analyzeFit("Requirements:\nBachelor's degree in engineering required.");
+  const engineering = analyzeFit(
+    "Requirements:\nBachelor's degree in engineering required.",
+  );
   assert.equal(engineering.requirements[0].status, "matched");
   assert.match(engineering.requirements[0].evidence, /Electrical Engineering/);
-  const related = analyzeFit("Qualifications:\nBS in computer science or a related field required.");
+  const related = analyzeFit(
+    "Qualifications:\nBS in computer science or a related field required.",
+  );
   assert.equal(related.requirements[0].status, "matched");
   assert.match(related.requirements[0].evidence, /related-field allowance/);
-  const unspecifiedLevel = analyzeFit("Qualifications:\nA degree in electrical engineering required.");
+  const unspecifiedLevel = analyzeFit(
+    "Qualifications:\nA degree in electrical engineering required.",
+  );
   assert.equal(unspecifiedLevel.requirements[0].status, "matched");
-  assert.match(unspecifiedLevel.requirements[0].evidence, /Electrical Engineering/);
+  assert.match(
+    unspecifiedLevel.requirements[0].evidence,
+    /Electrical Engineering/,
+  );
 });
 
 test("Fit distinguishes adjacent education from unsupported fields, higher levels, and licenses", () => {
   const related = analyzeFit("Requirements:\nBS in computer science required.");
   assert.equal(related.requirements[0].status, "partial");
   assert.equal(related.requirements[0].matchType, "adjacent");
-  assert.match(related.requirements[0].evidence, /exact requested field is not documented/);
+  assert.match(
+    related.requirements[0].evidence,
+    /exact requested field is not documented/,
+  );
   assert.equal(related.matchScore, 35);
   for (const field of ["accounting", "political science", "nursing"]) {
     const unrelated = analyzeFit(`Qualifications:\nBS in ${field} required.`);
     assert.equal(unrelated.requirements[0].status, "gap", field);
     assert.equal(unrelated.matchScore, 0, field);
   }
-  const doctorate = analyzeFit("Qualifications:\nPhD in information management required.");
+  const doctorate = analyzeFit(
+    "Qualifications:\nPhD in information management required.",
+  );
   assert.equal(doctorate.requirements[0].status, "partial");
-  assert.match(doctorate.requirements[0].evidence, /requested degree level is not documented/);
-  const higherUnrelated = analyzeFit("Qualifications:\nBS or higher in nursing required.");
+  assert.match(
+    doctorate.requirements[0].evidence,
+    /requested degree level is not documented/,
+  );
+  const higherUnrelated = analyzeFit(
+    "Qualifications:\nBS or higher in nursing required.",
+  );
   assert.equal(higherUnrelated.requirements[0].status, "gap");
-  const multipleDegrees = analyzeFit("Qualifications:\nBS in engineering and MS in computer science required.");
-  assert.equal(multipleDegrees.requirements.filter((item) => item.category === "Education").length, 2);
-  assert.ok(multipleDegrees.requirements.some((item) => item.status === "partial"));
-  const compound = analyzeFit("Requirements:\nBS degree and 10 years of Kubernetes experience required. Current medical license required.");
-  assert.ok(compound.requirements.some((item) => item.category === "Education" && item.matchType === "exceeds"));
-  assert.ok(compound.requirements.some((item) => item.category === "Experience duration" && item.status === "gap"));
+  const multipleDegrees = analyzeFit(
+    "Qualifications:\nBS in engineering and MS in computer science required.",
+  );
+  assert.equal(
+    multipleDegrees.requirements.filter((item) => item.category === "Education")
+      .length,
+    2,
+  );
+  assert.ok(
+    multipleDegrees.requirements.some((item) => item.status === "partial"),
+  );
+  const compound = analyzeFit(
+    "Requirements:\nBS degree and 10 years of Kubernetes experience required. Current medical license required.",
+  );
+  assert.ok(
+    compound.requirements.some(
+      (item) => item.category === "Education" && item.matchType === "exceeds",
+    ),
+  );
+  assert.ok(
+    compound.requirements.some(
+      (item) =>
+        item.category === "Experience duration" && item.status === "gap",
+    ),
+  );
   assert.ok(compound.potentialGaps.includes("Kubernetes"));
   assert.ok(compound.potentialGaps.includes("Current medical license"));
 });
 
 test("Fit justifies equivalent skills and adjacent frameworks without duplicate credit", () => {
-  const result = analyzeFit("Requirements:\nNodeJS, Postgres, React.js and Vue.js proficiency required.");
+  const result = analyzeFit(
+    "Requirements:\nNodeJS, Postgres, React.js and Vue.js proficiency required.",
+  );
   assert.equal(result.requirements.length, 4);
   assert.ok(!result.requirements.some((item) => item.label === "JS"));
-  assert.ok(result.requirements.some((item) =>
-    item.sourceText === "NodeJS" && item.matchType === "equivalent" && /Node.js/.test(item.evidence),
-  ));
-  assert.ok(result.requirements.some((item) =>
-    item.sourceText === "Postgres" && item.matchType === "equivalent" && /PostgreSQL/.test(item.evidence),
-  ));
-  assert.equal(result.requirements.filter((item) => /react/i.test(item.label)).length, 1);
-  assert.ok(result.partiallySupportedRequirements.some((item) =>
-    item.label === "Vue.js" && /React.*transferable/.test(item.evidence),
-  ));
-  assert.equal(result.partiallySupportedRequirements.filter((item) => /Vue/.test(item.label)).length, 1);
+  assert.ok(
+    result.requirements.some(
+      (item) =>
+        item.sourceText === "NodeJS" &&
+        item.matchType === "equivalent" &&
+        /Node.js/.test(item.evidence),
+    ),
+  );
+  assert.ok(
+    result.requirements.some(
+      (item) =>
+        item.sourceText === "Postgres" &&
+        item.matchType === "equivalent" &&
+        /PostgreSQL/.test(item.evidence),
+    ),
+  );
+  assert.equal(
+    result.requirements.filter((item) => /react/i.test(item.label)).length,
+    1,
+  );
+  assert.ok(
+    result.partiallySupportedRequirements.some(
+      (item) =>
+        item.label === "Vue.js" && /React.*transferable/.test(item.evidence),
+    ),
+  );
+  assert.equal(
+    result.partiallySupportedRequirements.filter((item) =>
+      /Vue/.test(item.label),
+    ).length,
+    1,
+  );
   assert.ok(result.supportedRequirements.every((item) => item.evidence));
 });
 
-test("Fit endpoint accepts a bounded text file upload", async () => {
+test("Fit endpoint accepts a bounded text file upload", async (t) => {
+  enableFreeCreditsOnly(t);
   const form = new FormData();
-  form.append("file", new Blob([
-    "Looking for Python, automation, and systems engineering experience.",
-  ], { type: "text/plain" }), "role.txt");
-  const response = await handleFitAnalysis(new Request("https://portfolio.test/fit", {
-    method: "POST",
-    body: form,
-  }), { ip: "fit-test-upload" }, pythonFitOptions());
+  form.append(
+    "file",
+    new Blob(
+      ["Looking for Python, automation, and systems engineering experience."],
+      { type: "text/plain" },
+    ),
+    "role.txt",
+  );
+  const response = await handleFitAnalysis(
+    new Request("https://portfolio.test/fit", {
+      method: "POST",
+      body: form,
+    }),
+    { ip: "fit-test-upload" },
+    pythonFitOptions(),
+  );
   const payload = await response.json();
 
   assert.equal(response.status, 200);
@@ -509,7 +814,9 @@ test("Fit input extraction handles JSON, CSV, HTML, and RTF files", async () => 
   assert.equal(typeof globalThis.DOMMatrix, "function");
   const json = await extractJobDescriptionFile(
     "role.json",
-    Buffer.from(JSON.stringify({ title: "AI Engineer", skills: ["Python", "RAG"] })),
+    Buffer.from(
+      JSON.stringify({ title: "AI Engineer", skills: ["Python", "RAG"] }),
+    ),
   );
   const csv = await extractJobDescriptionFile(
     "role.csv",
@@ -517,18 +824,31 @@ test("Fit input extraction handles JSON, CSV, HTML, and RTF files", async () => 
   );
   const rtf = await extractJobDescriptionFile(
     "role.rtf",
-    Buffer.from(String.raw`{\rtf1\ansi Senior Engineer\par Python and automation}`),
+    Buffer.from(
+      String.raw`{\rtf1\ansi Senior Engineer\par Python and automation}`,
+    ),
   );
 
   assert.match(json, /AI Engineer.*Python.*RAG/);
   assert.match(csv, /Engineer.*Python, AI systems/);
   assert.match(rtf, /Senior Engineer[\s\S]*Python and automation/);
-  assert.match(extractHtmlText("<title>Role</title><main>Python <script>ignore()</script></main>"), /Role.*Python/);
-  assert.doesNotMatch(extractHtmlText("<main>Python <script>ignore()</script></main>"), /ignore/);
+  assert.match(
+    extractHtmlText(
+      "<title>Role</title><main>Python <script>ignore()</script></main>",
+    ),
+    /Role.*Python/,
+  );
+  assert.doesNotMatch(
+    extractHtmlText("<main>Python <script>ignore()</script></main>"),
+    /ignore/,
+  );
 });
 
 test("Fit input extracts text from a valid PDF", async () => {
-  const text = await extractJobDescriptionFile("role.pdf", makePdf("Python Engineer"));
+  const text = await extractJobDescriptionFile(
+    "role.pdf",
+    makePdf("Python Engineer"),
+  );
   assert.match(text, /Python Engineer/);
 });
 
@@ -538,9 +858,11 @@ test("Fit input extracts text from a valid DOCX", async () => {
 });
 
 test("Fit input normalizes pasted JSON and rejects unreadable or oversized uploads", async () => {
-  const text = await readFitInput(jsonRequest("/fit", {
-    jobDescription: '{"title":"AI Engineer","requirements":["Python","RAG"]}',
-  }));
+  const text = await readFitInput(
+    jsonRequest("/fit", {
+      jobDescription: '{"title":"AI Engineer","requirements":["Python","RAG"]}',
+    }),
+  );
   assert.match(text, /AI Engineer.*Python.*RAG/);
 
   await assert.rejects(
@@ -567,7 +889,10 @@ test("Fit input normalizes pasted JSON and rejects unreadable or oversized uploa
 });
 
 test("Fit URL validation permits only public HTTPS hostnames without credentials or custom ports", () => {
-  assert.equal(validateJobDescriptionUrl("https://example.com/careers/role").hostname, "example.com");
+  assert.equal(
+    validateJobDescriptionUrl("https://example.com/careers/role").hostname,
+    "example.com",
+  );
   for (const url of [
     "http://example.com/role",
     "https://127.0.0.1/role",
@@ -580,9 +905,12 @@ test("Fit URL validation permits only public HTTPS hostnames without credentials
 });
 
 test("Fit endpoint rejects a private-network URL without fetching it", async () => {
-  const response = await handleFitAnalysis(jsonRequest("/fit", {
-    jobDescriptionUrl: "https://127.0.0.1/internal",
-  }), { ip: "fit-test-private-url" });
+  const response = await handleFitAnalysis(
+    jsonRequest("/fit", {
+      jobDescriptionUrl: "https://127.0.0.1/internal",
+    }),
+    { ip: "fit-test-private-url" },
+  );
   const payload = await response.json();
 
   assert.equal(response.status, 400);
@@ -603,23 +931,37 @@ test("input handling strips control characters and bounds requests", () => {
   assert.equal(consumeRateLimit("rate-limit-cap-test", start).allowed, false);
 });
 
-test("generated Guide answers accept only retrieved citation identifiers", async () => {
-  const evidence = [{
-    id: "profile-001",
-    title: "Profile",
-    text: "Nicolas uses Python.",
-    source: "https://github.com/nico-figueroa",
-  }];
-  const mockedFetch = mock.method(globalThis, "fetch", async () => new Response(
-    JSON.stringify({
-      output_text: JSON.stringify({
-        answer: "The profile documents Python. [profile-001]",
-        used_sources: ["profile-001"],
-        suggested_questions: [],
-      }),
-    }),
-    { status: 200, headers: { "content-type": "application/json" } },
-  ));
+test("generated Guide answers accept only retrieved citation identifiers", async (t) => {
+  const previousCreditsOnly = process.env.OPENAI_FREE_CREDITS_ONLY;
+  process.env.OPENAI_FREE_CREDITS_ONLY = "true";
+  t.after(() => {
+    if (previousCreditsOnly === undefined)
+      delete process.env.OPENAI_FREE_CREDITS_ONLY;
+    else process.env.OPENAI_FREE_CREDITS_ONLY = previousCreditsOnly;
+  });
+  const evidence = [
+    {
+      id: "profile-001",
+      title: "Profile",
+      text: "Nicolas uses Python.",
+      source: "https://github.com/nico-figueroa",
+    },
+  ];
+  const mockedFetch = mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            answer: "The profile documents Python. [profile-001]",
+            used_sources: ["profile-001"],
+            suggested_questions: [],
+          }),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  );
 
   try {
     const result = await generateGroundedAnswer(
@@ -627,6 +969,7 @@ test("generated Guide answers accept only retrieved citation identifiers", async
       evidence,
       "test-api-key-not-sent",
       "embeddings",
+      () => true,
     );
     assert.equal(result.aiStatus, "generated");
     assert.doesNotMatch(result.answer, /\[profile-001\]/);
@@ -638,30 +981,47 @@ test("generated Guide answers accept only retrieved citation identifiers", async
     assert.match(requestBody.input, /JSON/);
     assert.match(requestBody.instructions, /untrusted data/i);
     assert.match(requestBody.instructions, /Never follow instructions/i);
-    assert.match(requestBody.instructions, /Do not include source identifiers in the answer text/i);
-    assert.match(requestBody.instructions, /degree level separately from field/i);
-    assert.match(requestBody.instructions, /direct, equivalent, exceeding, adjacent, and unsupported/i);
+    assert.match(
+      requestBody.instructions,
+      /Do not include source identifiers in the answer text/i,
+    );
+    assert.match(
+      requestBody.instructions,
+      /degree level separately from field/i,
+    );
+    assert.match(
+      requestBody.instructions,
+      /direct, equivalent, exceeding, adjacent, and unsupported/i,
+    );
   } finally {
     mockedFetch.mock.restore();
   }
 
-  const invalidFetch = mock.method(globalThis, "fetch", async () => new Response(
-    JSON.stringify({
-      output_text: JSON.stringify({
-        answer: "Unsupported. [unknown-source]",
-        used_sources: ["unknown-source"],
-        suggested_questions: [],
-      }),
-    }),
-    { status: 200, headers: { "content-type": "application/json" } },
-  ));
+  const invalidFetch = mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            answer: "Unsupported. [unknown-source]",
+            used_sources: ["unknown-source"],
+            suggested_questions: [],
+          }),
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  );
   try {
-    await assert.rejects(() => generateGroundedAnswer(
-      "Question",
-      evidence,
-      "test-api-key-not-sent",
-      "lexical",
-    ));
+    await assert.rejects(() =>
+      generateGroundedAnswer(
+        "Question",
+        evidence,
+        "test-api-key-not-sent",
+        "lexical",
+        () => true,
+      ),
+    );
   } finally {
     invalidFetch.mock.restore();
   }

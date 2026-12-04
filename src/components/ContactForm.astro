@@ -10,10 +10,14 @@
 >
   <input type="hidden" name="form-name" value="contact" />
   <p class="hidden">
-    <label>Leave this field empty: <input name="bot-field" /></label>
+    <label>
+      Leave this field empty: <input name="bot-field" />
+    </label>
   </p>
   <div>
-    <label class="font-medium" for="contact-name">Name</label>
+    <label class="font-medium" for="contact-name">
+      Name
+    </label>
     <input
       class="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--background)] p-3 text-[var(--text)]"
       id="contact-name"
@@ -24,7 +28,9 @@
     />
   </div>
   <div>
-    <label class="font-medium" for="contact-email">Email</label>
+    <label class="font-medium" for="contact-email">
+      Email
+    </label>
     <input
       class="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--background)] p-3 text-[var(--text)]"
       id="contact-email"
@@ -36,7 +42,9 @@
     />
   </div>
   <div>
-    <label class="font-medium" for="contact-message">Message</label>
+    <label class="font-medium" for="contact-message">
+      Message
+    </label>
     <textarea
       class="mt-2 min-h-40 w-full rounded-xl border border-[var(--line)] bg-[var(--background)] p-3 text-[var(--text)]"
       id="contact-message"
@@ -46,9 +54,16 @@
     ></textarea>
   </div>
   <p class="text-sm text-[var(--muted)]">
-    Your name, email address, and message are processed by Netlify and delivered to Nicolas to respond to your inquiry.
-    Contact messages are not automatically shared with OpenAI. Do not include sensitive information.
-    See the <a class="text-[var(--accent)] underline" href="/privacy-policy/">Privacy Policy</a>.
+    Your name, email address, and message are processed by Netlify and delivered
+    to Nicolas to respond to your inquiry. Contact messages are not
+    automatically shared with OpenAI. Do not include sensitive information. See
+    the{" "}
+    <a class="text-[var(--accent)] underline" href="/privacy-policy/">
+      Privacy Policy
+    </a>
+    .
   </p>
-  <button class="button button-primary" type="submit">Send message</button>
+  <button class="button button-primary" type="submit">
+    Send message
+  </button>
 </form>

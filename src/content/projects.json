@@ -1,6 +1,20 @@
 [
   {
+    "name": "nicolas-figueroa.me",
+    "category": "AI Applications",
+    "description": "A static-first professional portfolio built with Astro and Tailwind CSS, with Netlify Functions and Postgres powering an evidence-based AI Guide, role-fit analysis, aggregate analytics, and a private owner dashboard.",
+    "technologies": ["Astro", "Tailwind CSS", "JavaScript", "Netlify", "PostgreSQL", "OpenAI"],
+    "source": "https://github.com/nico-figueroa/nicolas-figueroa.me",
+    "productionLinks": [
+      {
+        "label": "Live portfolio",
+        "url": "https://nicolas-figueroa.me/"
+      }
+    ]
+  },
+  {
     "name": "AI Video Studio",
+    "category": "AI Applications",
     "description": "An AI-powered YouTube content studio for planning stories, reviewing storyboards and narration, generating synthetic speech, and rendering downloadable videos locally. Estimate-first approvals make generation plans and resource needs visible so users can control quality and cost tradeoffs; estimates are not provider quotes or actual invoice totals. Also produced video generator builder, a reusable AI agent skill available for purchase on Agensi.",
     "technologies": ["Python", "Next.js", "React", "TypeScript", "PostgreSQL", "OpenAI"],
     "source": "https://github.com/nico-figueroa/AI_video_studio",
@@ -14,6 +28,7 @@
   },
   {
     "name": "Casa Perla",
+    "category": "Static Websites",
     "description": "A bilingual vacation-rental website for a home in Punta Uva, Costa Rica. Brings property details, a photo gallery, local context, availability inquiries, and booking and contact links into a guest-facing experience. The site is publicly available; its source repository is private.",
     "technologies": ["Astro", "HTML", "CSS", "JavaScript"],
     "source": "https://casaperlapuntauva.com/",
@@ -26,6 +41,7 @@
   },
   {
     "name": "AI Trip Planner",
+    "category": "AI Applications",
     "description": "A Streamlit itinerary planner using OpenAI tool calling, verified place data, optional travel-guide retrieval, interactive maps, and PDF or JSON export. Optional model and place services can fail independently of itinerary planning.",
     "technologies": ["Python", "OpenAI", "Streamlit", "PostgreSQL", "Geoapify", "PyDeck"],
     "source": "https://github.com/nico-figueroa/Trip_Planner_AI_Agent",
@@ -38,6 +54,7 @@
   },
   {
     "name": "IntakeWise",
+    "category": "Web Applications",
     "description": "A responsive organizer for medication, supplements, vitamins, and custom intake schedules. Account holders can manage a private item catalog, review schedules in a calendar, and adjust or skip individual intakes.",
     "technologies": ["React", "Node.js", "Express", "PostgreSQL", "Vite"],
     "source": "https://github.com/nico-figueroa/Full_Stack_Engineering_Lessons/tree/main/Full_Stack/Intakewise",
@@ -54,6 +71,7 @@
   },
   {
     "name": "Nomadant Tech Store",
+    "category": "Web Applications",
     "description": "An academic full-stack electronics storefront with GitHub OAuth sign-in and Stripe test-mode checkout. Its React storefront and Node.js REST API are deployed separately.",
     "technologies": ["React", "Vite", "Tailwind CSS", "Node.js", "Express", "PostgreSQL", "GitHub OAuth", "Stripe"],
     "source": "https://github.com/nico-figueroa/Full_Stack_Engineering_Lessons/tree/main/Full_Stack/E_Commerce_App",
@@ -70,6 +88,7 @@
   },
   {
     "name": "AI Engineering Lessons",
+    "category": "AI Applications",
     "description": "Selected for XERJ Corpus Hub as a public code-reference corpus for AI coding agents, with its banking-classification capstone using MLP and RoBERTa with PII protections highlighted as selected work. The collection covers AI, machine learning, and RAG. Its historical Azure Search and OpenAI sample is archived; the repository states that the model service has been retired.",
     "technologies": ["Python", "RAG", "Azure", "OpenAI", "Machine Learning"],
     "source": "https://github.com/nico-figueroa/AI_Engineering_Lessons",
@@ -83,12 +102,14 @@
   },
   {
     "name": "Full Stack Engineering Lessons",
+    "category": "Software Engineering",
     "description": "Coursework and projects spanning frontend, backend, APIs, databases, authentication, testing, and Git. The repository includes RESTful Restaurants and an e-commerce REST API.",
     "technologies": ["JavaScript", "Node.js", "Express", "React", "PostgreSQL", "REST APIs"],
     "source": "https://github.com/nico-figueroa/Full_Stack_Engineering_Lessons"
   },
   {
     "name": "RESTful Restaurants",
+    "category": "Web Applications",
     "description": "A responsive application for organizing restaurants into categories, maintaining a starred list, and managing records through an Express API backed by Supabase.",
     "technologies": ["React", "Express", "Supabase", "REST APIs"],
     "source": "https://github.com/nico-figueroa/Full_Stack_Engineering_Lessons/tree/main/Full_Stack/RESTful_restaurants",
@@ -105,6 +126,7 @@
   },
   {
     "name": "Tutare",
+    "category": "Static Websites",
     "description": "A bilingual portfolio for creative workshops and event services, with facilitator profiles and an artwork gallery. Spanish is the default language, with English available throughout the site.",
     "technologies": ["Next.js", "React", "TypeScript", "Tailwind CSS", "Netlify"],
     "source": "https://github.com/nico-figueroa/Personal-Projects/tree/main/Tara_Portfolio_Site",
@@ -117,12 +139,14 @@
   },
   {
     "name": "Python Lessons",
+    "category": "Software Engineering",
     "description": "Python exercises, university assignments, data-analysis notebooks, and personal learning projects, including an interactive multimodal commute-map project.",
     "technologies": ["Python", "Jupyter", "Data Analysis", "Visualization"],
     "source": "https://github.com/nico-figueroa/Python-Lessons"
   },
   {
     "name": "Unbound Root",
+    "category": "Static Websites",
     "description": "A static, multilingual educational website about cyberspace, digital safety and cybersecurity awareness for families and everyday internet users.",
     "technologies": ["HTML", "CSS", "JavaScript", "Accessibility"],
     "source": "https://github.com/nico-figueroa/unboundroot.com",
@@ -135,6 +159,7 @@
   },
   {
     "name": "HusKey Manager Security Coursework",
+    "category": "Software Engineering",
     "description": "A UW course repository centered on learning to identify and remediate security issues in a sample password-manager application.",
     "technologies": ["Application Security", "Docker", "PHP", "MySQL"],
     "source": "https://github.com/nico-figueroa/Nico-Custom-Huskey-Manager"

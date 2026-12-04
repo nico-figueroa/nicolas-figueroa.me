@@ -1,29 +1,47 @@
-// ai-guide.mjs - Handles AI-guided question answering, including evidence retrieval, rate limiting, and response generation.
-// Exposes a handler function for processing POST requests with questions and returning grounded answers or evidence-only responses.
+// Handles Guide questions with embeddings and Netlify Database evidence retrieval.
+// Synthesizes from database evidence, or returns excerpts or resource links on failure.
 
-import {
-  evidenceOnlyResponse,
-  generateGroundedAnswer,
-  retrieveEvidence,
-} from "../src/server/knowledge.mjs"; // Functions for evidence retrieval and grounded answer generation
+import { guideRetrievalUnavailableResponse } from "../src/server/guide-resources.mjs";
 import {
   consumeRateLimit,
   jsonResponse,
   readJsonBody,
   requestIdentifier,
   sanitizeText,
-} from "../src/server/http.mjs"; // Utility functions for HTTP request handling, rate limiting, and JSON responses
-
+} from "../src/server/http.mjs";
+import { recordAggregateEvent } from "../src/server/interactions-store.mjs";
+import { openAIEnabled } from "../src/server/openai-credits.mjs";
+import { sqlConfigurationAvailable } from "../src/server/sql.mjs";
+import {
+  embedGuideQuestion,
+  retrieveGuideVectors,
+  guideEvidenceResponse,
+  guideStateStamp,
+} from "../src/server/guide-sql.mjs";
+import { newInteractionId } from "../src/server/interactions.mjs";
+import { guideAdaptationStore } from "../src/server/guide-adaptation.mjs";
+import { synthesizeGuideAnswer } from "../src/server/guide-synthesis.mjs";
 const MAX_BODY_BYTES = 8_000; // Maximum allowed size for the request body in bytes.
-const MAX_QUESTION_LENGTH = 1_200; // Maximum allowed length for the question text.
+const MAX_QUESTION_LENGTH = 1_200; // Maximum allowed length for the question in characters.
 
-// Handles the incoming request, validates it, enforces rate limits, retrieves evidence, and generates a grounded answer.
-export async function handleGuide(request, context = {}, apiKeyValue = process.env.OPENAI_API_KEY || "") {
+// Handles requests using exact Netlify Database retrieval, failing closed to resource links.
+async function handleGuideRequest(
+  request,
+  context = {},
+  apiKeyValue = process.env.OPENAI_API_KEY || "",
+  dependencies = {},
+) {
   if (request.method !== "POST") {
-    return jsonResponse({ error: "Method not allowed." }, 405, { allow: "POST" });
+    return jsonResponse({ error: "Method not allowed." }, 405, {
+      allow: "POST",
+    });
   }
 
-  const limit = consumeRateLimit(requestIdentifier(request, context));
+  const limit = consumeRateLimit(
+    requestIdentifier(request, context),
+    Date.now(),
+    "guide",
+  );
   if (!limit.allowed) {
     return jsonResponse(
       { error: "Too many requests. Please try again shortly." },
@@ -39,72 +57,110 @@ export async function handleGuide(request, context = {}, apiKeyValue = process.e
   const question = sanitizeText(parsed.payload.question, MAX_QUESTION_LENGTH);
   if (!question) {
     return jsonResponse(
-      { error: `Question must be plain text between 1 and ${MAX_QUESTION_LENGTH} characters.` },
+      {
+        error: `Question must be plain text between 1 and ${MAX_QUESTION_LENGTH} characters.`,
+      },
       400,
     );
   }
 
-  const apiKey = apiKeyValue.trim();
-  const modelPattern = /^[a-z0-9._-]{1,80}$/i;
-  const invalidApiKey = apiKeyValue !== apiKey
-    || apiKey.length > 512
-    || /[\u0000-\u001F\u007F]/.test(apiKey);
-  const invalidModel = Boolean(apiKey) && (
-    (process.env.OPENAI_MODEL && !modelPattern.test(process.env.OPENAI_MODEL))
-    || (process.env.OPENAI_EMBEDDING_MODEL
-      && !modelPattern.test(process.env.OPENAI_EMBEDDING_MODEL))
-  );
-  const invalidConfiguration = invalidApiKey || invalidModel;
-  const configurationNotice = invalidApiKey
-    ? "OPENAI_API_KEY is invalid. Only local source excerpts are shown."
-    : "An OpenAI model environment variable is invalid. Only local source excerpts are shown.";
-  const activeApiKey = invalidConfiguration ? "" : apiKey;
-  const retrieval = await retrieveEvidence(question, activeApiKey);
-  if (retrieval.evidence.length === 0) {
-    return jsonResponse(evidenceOnlyResponse(
-      [],
-      retrieval.searchMode,
-      invalidConfiguration ? "unavailable" : activeApiKey ? "no-evidence" : "disabled",
-      invalidConfiguration
-        ? configurationNotice
-        : "No matching evidence was found; no answer was generated.",
-    ));
-  }
-  if (invalidConfiguration) {
-    return jsonResponse(evidenceOnlyResponse(
-      retrieval.evidence,
-      retrieval.searchMode,
-      "unavailable",
-      configurationNotice,
-    ));
-  }
-  if (!activeApiKey) {
-    return jsonResponse(evidenceOnlyResponse(
-      retrieval.evidence,
-      retrieval.searchMode,
-      "disabled",
-      "OpenAI is not configured. Only local source excerpts are shown.",
-    ));
-  }
+  await (dependencies.recordAggregate || recordAggregateEvent)({
+    metric: "ai_request",
+    module: "guide",
+    pageKey: "the-guide",
+  }).catch(() => {});
 
-  try {
-    return jsonResponse(await generateGroundedAnswer(
-      question,
-      retrieval.evidence,
-      activeApiKey,
-      retrieval.searchMode,
-    ));
-  } catch {
-    return jsonResponse(evidenceOnlyResponse(
-      retrieval.evidence,
-      retrieval.searchMode,
-      "unavailable",
-      "OpenAI could not produce a validated cited answer. Only local source excerpts are shown.",
-    ));
+  const providerEnabled = (dependencies.isOpenAIEnabled || openAIEnabled)();
+  if (
+    (dependencies.isDatabaseAvailable || sqlConfigurationAvailable)() &&
+    providerEnabled &&
+    apiKeyValue
+  ) {
+    try {
+      const vector = await (dependencies.embed || embedGuideQuestion)(
+        question,
+        apiKeyValue,
+      );
+      const retrieve = dependencies.retrieve || retrieveGuideVectors;
+      const adaptation = dependencies.adaptation || guideAdaptationStore;
+      const stateStamp = dependencies.stateStamp || guideStateStamp;
+      const initialStamp = await stateStamp();
+      const baselineToken = newInteractionId("guide");
+      let selection = { limit: 5 };
+      if (baselineToken) {
+        try {
+          selection = await adaptation.select();
+        } catch {
+          // Policy storage is unavailable: never select a non-baseline policy.
+        }
+      }
+      let evidence = await retrieve(vector, { limit: selection.limit });
+      let interactionId = selection.adaptation
+        ? newInteractionId("guide", undefined, Date.now(), selection.adaptation)
+        : baselineToken;
+      if (selection.adaptation || selection.limit !== 5) {
+        let confirmed = false;
+        try {
+          confirmed =
+            Boolean(interactionId) && (await adaptation.confirm(selection));
+        } catch {
+          // Unconfirmed settings must not be served.
+        }
+        if (!confirmed) {
+          if (selection.limit !== 5)
+            evidence = await retrieve(vector, { limit: 5 });
+          interactionId = baselineToken;
+        }
+      }
+      if ((await stateStamp()) !== initialStamp)
+        throw new Error("Guide state changed.");
+      let result = guideEvidenceResponse(evidence);
+      try {
+        result = await (dependencies.synthesize || synthesizeGuideAnswer)(
+          question,
+          evidence,
+          apiKeyValue,
+        );
+      } catch {
+        result.notice =
+          "AI synthesis is unavailable. Showing retrieved corpus excerpts only.";
+      }
+      // This is the response's last SQL observation, not an atomic HTTP/SQL
+      // boundary: a concurrent change can commit after this check.
+      if ((await stateStamp()) !== initialStamp)
+        throw new Error("Guide state changed.");
+      return jsonResponse({
+        ...result,
+        ...(interactionId ? { interactionId } : {}),
+      });
+    } catch {
+      return jsonResponse({
+        ...guideRetrievalUnavailableResponse(),
+        notice:
+          "Portfolio retrieval is unavailable. No local retrieval fallback was used; browse the links below or try again later.",
+      });
+    }
   }
+  const notice = !sqlConfigurationAvailable()
+    ? "Netlify Database retrieval is not configured. No local retrieval or AI request was used; browse the links below or try again later."
+    : !providerEnabled
+      ? "The AI service is disabled or temporarily unavailable. No local retrieval or AI request was used; browse the links below or try again later."
+      : "The embedding service is not configured. No local retrieval or AI request was used; browse the links below or try again later.";
+  return jsonResponse({
+    ...guideRetrievalUnavailableResponse(),
+    notice,
+  });
 }
 
-// Export the default handler function for the Netlify function endpoint.
-export default function handler(request, context) {
+export async function handleGuide(
+  request,
+  context = {},
+  apiKeyValue = process.env.OPENAI_API_KEY || "",
+  dependencies = {},
+) {
+  return handleGuideRequest(request, context, apiKeyValue, dependencies);
+}
+
+export default async function handler(request, context) {
   return handleGuide(request, context);
 }

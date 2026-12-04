@@ -4,49 +4,80 @@ import profile from "../content/profile.json" with { type: "json" };
 import evidence from "../content/evidence.json" with { type: "json" };
 import { candidateSources } from "./fit-requirements.mjs";
 import { buildFitReport } from "./fit.mjs";
+import {
+  openAIEnabled,
+  stopOpenAIForProcess,
+  providerCreditStopTripped,
+} from "./openai-credits.mjs";
 
 // Classification categories for job requirements and excluded categories for filtering
 const requirementCategories = [
-  "Technical skill", "Engineering capability", "Interpersonal and transferable capability",
-  "Education", "Experience duration", "Industry domain", "Professional credential",
-  "Responsibility", "Other qualification",
+  "Technical skill",
+  "Engineering capability",
+  "Interpersonal and transferable capability",
+  "Education",
+  "Experience duration",
+  "Industry domain",
+  "Professional credential",
+  "Responsibility",
+  "Other qualification",
 ];
-const excludedCategories = ["Benefits and compensation", "Employer commentary", "Application information"];
+const excludedCategories = [
+  "Benefits and compensation",
+  "Employer commentary",
+  "Application information",
+];
 const categories = [...requirementCategories, ...excludedCategories];
-const resultTypes = { direct: ["matched", "Meets", "DIRECT"], equivalent: ["matched", "Meets", "EQUIVALENT"],
-  exceeds: ["matched", "Exceeds", "EXCEEDS"], adjacent: ["partial", "Partially Meets", "ADJACENT"],
-  none: ["gap", "Gap", "NONE"] };
+const resultTypes = {
+  direct: ["matched", "Meets", "DIRECT"],
+  equivalent: ["matched", "Meets", "EQUIVALENT"],
+  exceeds: ["matched", "Exceeds", "EXCEEDS"],
+  adjacent: ["partial", "Partially Meets", "ADJACENT"],
+  none: ["gap", "Gap", "NONE"],
+};
 
-// Determines the appropriate source URL for a given item.
-// If the item has associated evidence, returns the URL to the evidence PDF.
-// Otherwise, returns the profile source URL.
-// Returns the source URL for a given item, either from evidence or the profile source.
+// Prefer a linked evidence PDF; otherwise cite the profile source.
 function sourceFor(item) {
-  const record = evidence.find((record) => item.evidenceIds?.includes(record.id));
+  const record = evidence.find((record) =>
+    item.evidenceIds?.includes(record.id),
+  );
   return record ? `/evidence/${record.id}.pdf` : profile.source;
 }
 
 // Constructs the list of fit sources, including professional overview, candidate sources, positions, education, achievements, and evidence records.
 export const fitSources = [
-  { title: "Professional overview",
+  {
+    title: "Professional overview",
     text: `${profile.headline}. ${profile.summary} ${profile.experience.focus} Documented industries: ${profile.experience.industries.join(", ")}.`,
-    url: profile.source, kind: "Professional overview" },
-  ...candidateSources.filter((source) => source.kind !== "Professional experience"),
+    url: profile.source,
+    kind: "Professional overview",
+  },
+  ...candidateSources.filter(
+    (source) => source.kind !== "Professional experience",
+  ),
   ...profile.experience.positions.map((position) => ({
     title: `${position.title} — ${position.organization} (${position.period})`,
     text: `${position.title} at ${position.organization}. ${position.period}. ${position.highlights.join(" ")}`,
-    url: profile.source, kind: "Professional experience",
+    url: profile.source,
+    kind: "Professional experience",
   })),
   ...profile.education.map((item) => ({
-    title: item.name, text: `${item.name}. ${item.institution}. ${item.period}. ${item.detail}`,
-    url: sourceFor(item), kind: "Education",
+    title: item.name,
+    text: `${item.name}. ${item.institution}. ${item.period}. ${item.detail}`,
+    url: sourceFor(item),
+    kind: "Education",
   })),
   ...profile.achievements.map((item) => ({
-    title: item.title, text: item.description, url: sourceFor(item), kind: "Documented achievement",
+    title: item.title,
+    text: item.description,
+    url: sourceFor(item),
+    kind: "Documented achievement",
   })),
   ...evidence.map((record) => ({
-    title: record.title, text: `${record.description} ${record.knowledge}`,
-    url: `/evidence/${record.id}.pdf`, kind: record.category,
+    title: record.title,
+    text: `${record.description} ${record.knowledge}`,
+    url: `/evidence/${record.id}.pdf`,
+    kind: record.category,
   })),
 ].map((source, index) => ({ ...source, id: `evidence-${index + 1}` }));
 
@@ -62,24 +93,47 @@ export class FitAnalysisError extends Error {
 
 // Throws a FitAnalysisError indicating an invalid assessment.
 function invalid(code = "invalid_assessment") {
-  throw new FitAnalysisError(code, "The AI assessment could not be validated. No score was generated. Please try again.");
+  throw new FitAnalysisError(
+    code,
+    "The AI assessment could not be validated. No score was generated. Please try again.",
+  );
 }
 
 // Helper function to create a JSON schema for an object with specified properties.
 function object(properties) {
-  return { type: "object", properties, required: Object.keys(properties), additionalProperties: false };
+  return {
+    type: "object",
+    properties,
+    required: Object.keys(properties),
+    additionalProperties: false,
+  };
 }
 
 // JSON schema for a string type.
 const text = { type: "string" };
 
+// Fewer, larger passages keep the classification output (and latency) bounded
+// so both provider stages fit inside Netlify's 60-second function limit.
+const MAX_PASSAGES = 16;
+// Requirements per assessment request; batches run in parallel.
+const ASSESSMENT_BATCH_SIZE = 10;
+// Whole-request budget, measured from request arrival, that leaves headroom to
+// send the response before Netlify's 60s synchronous function limit.
+export const FIT_TIME_BUDGET_MS = 57_000;
+
 // Splits a job description into passages, each containing a group of lines.
 export function jobPassages(description) {
-  const lines = description.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const groupSize = Math.max(1, Math.ceil(lines.length / 80));
+  const lines = description
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const groupSize = Math.max(1, Math.ceil(lines.length / MAX_PASSAGES));
   const passages = [];
   for (let index = 0; index < lines.length; index += groupSize) {
-    passages.push({ id: `passage-${passages.length + 1}`, text: lines.slice(index, index + groupSize).join("\n") });
+    passages.push({
+      id: `passage-${passages.length + 1}`,
+      text: lines.slice(index, index + groupSize).join("\n"),
+    });
   }
   return passages;
 }
@@ -87,20 +141,36 @@ export function jobPassages(description) {
 // Generates a JSON schema for classifying passages based on requirement categories and importance.
 function classificationSchema(passages) {
   const fields = { key: text, label: text, reason: text };
-  const item = { anyOf: [
-    object({ ...fields,
-      category: { type: "string", enum: requirementCategories },
-      importance: { type: "string", enum: ["required", "preferred"] },
-    }),
-    object({ ...fields,
-      category: { type: "string", enum: excludedCategories },
-      importance: { type: "string", enum: ["informational"] },
-    }),
-  ] };
+  const item = {
+    anyOf: [
+      object({
+        ...fields,
+        category: { type: "string", enum: requirementCategories },
+        importance: { type: "string", enum: ["required", "preferred"] },
+      }),
+      object({
+        ...fields,
+        category: { type: "string", enum: excludedCategories },
+        importance: { type: "string", enum: ["informational"] },
+      }),
+    ],
+  };
   return {
-    ...object({ passages: object(Object.fromEntries(passages.map((passage) => [
-      passage.id, { type: "array", minItems: 1, maxItems: 30, items: { $ref: "#/$defs/item" } },
-    ]))) }),
+    ...object({
+      passages: object(
+        Object.fromEntries(
+          passages.map((passage) => [
+            passage.id,
+            {
+              type: "array",
+              minItems: 1,
+              maxItems: 30,
+              items: { $ref: "#/$defs/item" },
+            },
+          ]),
+        ),
+      ),
+    }),
     $defs: { item },
   };
 }
@@ -108,26 +178,38 @@ function classificationSchema(passages) {
 // Generates a JSON schema for assessing requirements, including confidence, rationale, match type, and citations.
 function assessmentSchema(requirements) {
   const fields = {
-      confidence: { type: "number", minimum: 0, maximum: 1 },
-      rationale: text,
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    rationale: text,
   };
-  const citation = { type: "string", enum: fitSources.map((source) => source.id) };
-  const assessment = { anyOf: [
-    object({ ...fields,
-      matchType: { type: "string", enum: ["direct", "equivalent", "exceeds", "adjacent"] },
-      citations: { type: "array", minItems: 1, maxItems: 4, items: citation },
-    }),
-    object({ ...fields,
-      matchType: { type: "string", enum: ["none"] },
-      citations: { type: "array", maxItems: 0, items: citation },
-    }),
-  ] };
+  const citation = {
+    type: "string",
+    enum: fitSources.map((source) => source.id),
+  };
+  const assessment = {
+    anyOf: [
+      object({
+        ...fields,
+        matchType: {
+          type: "string",
+          enum: ["direct", "equivalent", "exceeds", "adjacent"],
+        },
+        citations: { type: "array", minItems: 1, maxItems: 4, items: citation },
+      }),
+      object({
+        ...fields,
+        matchType: { type: "string", enum: ["none"] },
+        citations: { type: "array", maxItems: 0, items: citation },
+      }),
+    ],
+  };
   return {
     ...object({
       summary: text,
-      assessments: object(Object.fromEntries(requirements.map((item) => [
-        item.id, { $ref: "#/$defs/assessment" },
-      ]))),
+      assessments: object(
+        Object.fromEntries(
+          requirements.map((item) => [item.id, { $ref: "#/$defs/assessment" }]),
+        ),
+      ),
     }),
     $defs: { assessment },
   };
@@ -180,9 +262,14 @@ const assessmentInstructions = [
   "Write a concise evidence-based overall summary of strengths, limitations and uncertainties. Do not invent percentages, counts, rankings or learning timelines; code calculates those separately.",
 ].join(" ");
 
+// Appended when requirements are split across parallel requests; summaries are joined in order.
+const batchInstruction =
+  "The supplied requirements are one batch of the role's requirements. Limit the summary to at most two sentences covering only this batch.";
+
 // Validates and normalizes string input, ensuring it is non-empty and within the specified maximum length.
 function string(value, maximum = 3000) {
-  if (typeof value !== "string" || !value.trim() || value.length > maximum) invalid("invalid_text_field");
+  if (typeof value !== "string" || !value.trim() || value.length > maximum)
+    invalid("invalid_text_field");
   return value.trim();
 }
 
@@ -193,143 +280,372 @@ function normalized(value) {
 
 // Validates the classification payload against the job description, ensuring completeness, uniqueness, and consistency of requirement items.
 export function validateClassification(payload, jobDescription) {
-  const passages = new Map(jobPassages(jobDescription).map((passage) => [passage.id, passage.text]));
-  if (!payload?.passages || typeof payload.passages !== "object" || Array.isArray(payload.passages)
-    || Object.keys(payload.passages).length !== passages.size
-    || Object.keys(payload.passages).some((id) => !passages.has(id))) invalid("incomplete_job_coverage");
+  const passages = new Map(
+    jobPassages(jobDescription).map((passage) => [passage.id, passage.text]),
+  );
+  if (
+    !payload?.passages ||
+    typeof payload.passages !== "object" ||
+    Array.isArray(payload.passages) ||
+    Object.keys(payload.passages).length !== passages.size ||
+    Object.keys(payload.passages).some((id) => !passages.has(id))
+  )
+    invalid("incomplete_job_coverage");
   const unique = new Map();
   const labels = new Map();
   let count = 0;
   for (const [id, passageText] of passages) {
     const items = payload.passages[id];
-    if (!Array.isArray(items) || !items.length || items.length > 30) invalid("incomplete_job_coverage");
+    if (!Array.isArray(items) || !items.length || items.length > 30)
+      invalid("incomplete_job_coverage");
     for (const item of items) {
-      if (++count > 120 || !item || typeof item !== "object") invalid("invalid_classification");
-      const key = normalized(string(item.key, 160)).normalize("NFKC").toLowerCase();
+      if (++count > 120 || !item || typeof item !== "object")
+        invalid("invalid_classification");
+      const key = normalized(string(item.key, 160))
+        .normalize("NFKC")
+        .toLowerCase();
       const label = string(item.label, 240);
       const sourceText = passageText;
       const category = item.category;
       const importance = item.importance;
-      if (!categories.includes(category) || !["required", "preferred", "informational"].includes(importance)
-        || (excludedCategories.includes(category) !== (importance === "informational"))) invalid("invalid_classification_category");
+      if (
+        !categories.includes(category) ||
+        !["required", "preferred", "informational"].includes(importance) ||
+        excludedCategories.includes(category) !==
+          (importance === "informational")
+      )
+        invalid("invalid_classification_category");
       const labelKey = label.toLowerCase();
-      if (labels.has(labelKey) && unique.has(key) && labels.get(labelKey) !== key) {
+      if (
+        labels.has(labelKey) &&
+        unique.has(key) &&
+        labels.get(labelKey) !== key
+      ) {
         invalid("conflicting_requirement_key");
       }
       const canonical = labels.get(labelKey) || key;
       const previous = unique.get(canonical);
       const reason = string(item.reason);
       if (previous) {
-        if (previous.category !== category) invalid("conflicting_requirement_category");
-        previous.sourceText = [...new Set([previous.sourceText, sourceText])].join("\n");
+        // Repeated wording may be classified differently across adjacent job
+        // passages. Keep the assessable classification when present, but never
+        // make one inconsistent duplicate reject the entire submission.
+        if (previous.category !== category) {
+          const previousAssessable = requirementCategories.includes(
+            previous.category,
+          );
+          const currentAssessable = requirementCategories.includes(category);
+          if (!previousAssessable && currentAssessable) {
+            previous.category = category;
+            previous.importance = importance;
+            previous.reason = reason;
+          }
+        }
+        previous.sourceText = [
+          ...new Set([previous.sourceText, sourceText]),
+        ].join("\n");
         if (importance === "required") previous.importance = "required";
       } else {
-        unique.set(canonical, { normalizedKey: canonical, label, sourceText, category, importance, reason });
+        unique.set(canonical, {
+          normalizedKey: canonical,
+          label,
+          sourceText,
+          category,
+          importance,
+          reason,
+        });
       }
       labels.set(labelKey, canonical);
     }
   }
-  return [...unique.values()].map((item, index) => ({ ...item, id: `requirement-${index + 1}` }));
+  return [...unique.values()].map((item, index) => ({
+    ...item,
+    id: `requirement-${index + 1}`,
+  }));
 }
 
 // Validates the model assessment payload against the classified requirements, ensuring proper match types, confidence levels, and evidence citations.
-export function validateModelAssessment(payload, requirements, sources = fitSources) {
+export function validateModelAssessment(
+  payload,
+  requirements,
+  sources = fitSources,
+) {
   const assessments = payload?.assessments;
   const byId = new Map(requirements.map((item) => [item.id, item]));
-  if (!assessments || typeof assessments !== "object" || Array.isArray(assessments)
-    || Object.keys(assessments).length !== requirements.length
-    || Object.keys(assessments).some((id) => !byId.has(id))
-    || requirements.some((item) => !Object.hasOwn(assessments, item.id))) invalid("invalid_assessment_count");
+  if (
+    !assessments ||
+    typeof assessments !== "object" ||
+    Array.isArray(assessments) ||
+    Object.keys(assessments).length !== requirements.length ||
+    Object.keys(assessments).some((id) => !byId.has(id)) ||
+    requirements.some((item) => !Object.hasOwn(assessments, item.id))
+  )
+    invalid("invalid_assessment_count");
   const summary = string(payload.summary, 3000);
   const sourceById = new Map(sources.map((item) => [item.id, item]));
   const assessed = requirements.map((requirement) => {
     const item = assessments[requirement.id];
-    if (!item || typeof item !== "object" || Array.isArray(item) || !Object.hasOwn(resultTypes, item.matchType)
-      || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1
-      || !Array.isArray(item.citations) || item.citations.length > 4) invalid("invalid_assessment_fields");
+    if (
+      !item ||
+      typeof item !== "object" ||
+      Array.isArray(item) ||
+      !Object.hasOwn(resultTypes, item.matchType) ||
+      !Number.isFinite(item.confidence) ||
+      item.confidence < 0 ||
+      item.confidence > 1 ||
+      !Array.isArray(item.citations) ||
+      item.citations.length > 4
+    )
+      invalid("invalid_assessment_fields");
     const [status, result, evidenceType] = resultTypes[item.matchType];
-    if ((status === "gap") !== (item.citations.length === 0)) invalid("inconsistent_evidence_state");
+    if ((status === "gap") !== (item.citations.length === 0))
+      invalid("inconsistent_evidence_state");
     const verifiedSources = [...new Set(item.citations)].map((id) => {
-      if (typeof id !== "string" || !sourceById.has(id)) invalid("unknown_evidence");
+      if (typeof id !== "string" || !sourceById.has(id))
+        invalid("unknown_evidence");
       const source = sourceById.get(id);
       return { ...source, quote: source.text };
     });
-    return { ...requirement, status, result, evidenceType, matchType: item.matchType,
+    return {
+      ...requirement,
+      status,
+      result,
+      evidenceType,
+      matchType: item.matchType,
       weight: requirement.importance === "preferred" ? 1 : 2,
-      confidence: item.confidence, evidence: string(item.rationale),
-      sources: verifiedSources };
+      confidence: item.confidence,
+      evidence: string(item.rationale),
+      sources: verifiedSources,
+    };
   });
   return { summary, requirements: assessed };
 }
 
 // Sends a structured request to the AI service, handling timeouts, service errors, and response parsing according to the specified schema and instructions.
-async function requestStructured(stage, schema, instructions, input, { apiKey, model, fetchImpl, signal }) {
+async function requestStructured(
+  stage,
+  schema,
+  instructions,
+  input,
+  { apiKey, model, fetchImpl, signal },
+) {
   let response;
   try {
     response = await fetchImpl("https://api.openai.com/v1/responses", {
       method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      headers: {
+        authorization: `Bearer ${apiKey}`,
+        "content-type": "application/json",
+      },
       body: JSON.stringify({
-        model, instructions, input: JSON.stringify(input), store: false,
-        text: { format: { type: "json_schema", name: `fit_${stage}`, strict: true, schema } },
+        model,
+        instructions,
+        input: JSON.stringify(input),
+        store: false,
+        text: {
+          format: {
+            type: "json_schema",
+            name: `fit_${stage}`,
+            strict: true,
+            schema,
+          },
+        },
+        reasoning: { effort: "low" },
         max_output_tokens: 8000,
       }),
       signal,
     });
   } catch {
-    throw new FitAnalysisError(signal.aborted ? "timeout" : "service_unavailable",
-      signal.aborted ? "The AI assessment timed out. Please try again."
-        : "The AI assessment service is unavailable. Please try again.", 503);
+    throw new FitAnalysisError(
+      signal.aborted ? "timeout" : "service_unavailable",
+      signal.aborted
+        ? "The AI assessment timed out. Please try again."
+        : "The AI assessment service is unavailable. Please try again.",
+      503,
+    );
   }
   if (!response.ok) {
-    throw new FitAnalysisError(`service_http_${response.status}`,
-      "The AI assessment service is unavailable. Please try again later.", 503);
+    stopOpenAIForProcess(response.status);
+    throw new FitAnalysisError(
+      `service_http_${response.status}`,
+      "The AI assessment service is unavailable. Please try again later.",
+      503,
+    );
   }
   try {
     const payload = await response.json();
     if (payload.status !== "completed") invalid(`${stage}_incomplete`);
     const output = payload.output?.flatMap((item) => item.content || []);
-    if (!Array.isArray(output) || output.some((item) => item.type === "refusal")) invalid();
-    const outputText = output.filter((item) => item.type === "output_text").map((item) => item.text).join("");
+    if (
+      !Array.isArray(output) ||
+      output.some((item) => item.type === "refusal")
+    )
+      invalid();
+    const outputText = output
+      .filter((item) => item.type === "output_text")
+      .map((item) => item.text)
+      .join("");
     return JSON.parse(outputText);
   } catch (error) {
     if (error instanceof FitAnalysisError) throw error;
     if (signal.aborted) {
-      throw new FitAnalysisError("timeout", "The AI assessment timed out. Please try again.", 503);
+      throw new FitAnalysisError(
+        "timeout",
+        "The AI assessment timed out. Please try again.",
+        503,
+      );
     }
     if (error instanceof SyntaxError || error instanceof TypeError) invalid();
     throw error;
   }
 }
 
+// Assesses requirements in balanced parallel batches and merges them into one
+// payload. If any batch fails, the remaining batches are cancelled.
+async function assessInBatches(requirements, options) {
+  const batchCount = Math.ceil(requirements.length / ASSESSMENT_BATCH_SIZE);
+  const size = Math.ceil(requirements.length / batchCount);
+  const batches = Array.from({ length: batchCount }, (_value, index) =>
+    requirements.slice(index * size, (index + 1) * size),
+  );
+  const instructions =
+    batchCount === 1
+      ? assessmentInstructions
+      : `${assessmentInstructions} ${batchInstruction}`;
+  const cancel = new AbortController();
+  const batchOptions = {
+    ...options,
+    signal: AbortSignal.any([options.signal, cancel.signal]),
+  };
+  try {
+    const payloads = await Promise.all(
+      batches.map((batch) =>
+        requestStructured(
+          "assessment",
+          assessmentSchema(batch),
+          instructions,
+          { requirements: batch, sources: fitSources },
+          batchOptions,
+        ),
+      ),
+    );
+    return {
+      summary: payloads
+        .map((payload) =>
+          typeof payload?.summary === "string" ? payload.summary.trim() : "",
+        )
+        .filter(Boolean)
+        .join(" "),
+      assessments: Object.assign(
+        {},
+        ...payloads.map((payload) =>
+          payload?.assessments &&
+          typeof payload.assessments === "object" &&
+          !Array.isArray(payload.assessments)
+            ? payload.assessments
+            : {},
+        ),
+      ),
+    };
+  } catch (error) {
+    cancel.abort();
+    throw error;
+  }
+}
+
 // Analyzes the fit of a job description using the AI service, performing classification, assessment, and report building while handling configuration and errors.
-export async function analyzeFitWithAI(jobDescription, {
-  apiKey = process.env.OPENAI_API_KEY?.trim() || "",
-  model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna",
-  fetchImpl = fetch,
-} = {}) {
-  if (!apiKey || !/^[\x21-\x7e]+$/.test(apiKey) || !/^[a-z0-9._-]{1,80}$/i.test(model)) {
-    throw new FitAnalysisError("configuration", "AI fit analysis is not configured. Please contact the site owner.", 503);
+export async function analyzeFitWithAI(
+  jobDescription,
+  {
+    apiKey = process.env.OPENAI_API_KEY?.trim() || "",
+    model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna",
+    fetchImpl = fetch,
+    isOpenAIEnabled = openAIEnabled,
+    timeoutMs = FIT_TIME_BUDGET_MS,
+  } = {},
+) {
+  if (!isOpenAIEnabled() || providerCreditStopTripped()) {
+    throw new FitAnalysisError(
+      providerCreditStopTripped()
+        ? "provider_credit_stop"
+        : "provider_cost_guard",
+      providerCreditStopTripped()
+        ? "AI fit analysis is disabled after a provider credit/rate-limit response."
+        : "AI fit analysis is unavailable until the owner enables calls and confirms the provider spending limit.",
+      503,
+    );
   }
-  const options = { apiKey, model, fetchImpl, signal: AbortSignal.timeout(45_000) };
+  if (
+    !apiKey ||
+    !/^[\x21-\x7e]+$/.test(apiKey) ||
+    !/^[a-z0-9._-]{1,80}$/i.test(model)
+  ) {
+    throw new FitAnalysisError(
+      "configuration",
+      "AI fit analysis is not configured. Please contact the site owner.",
+      503,
+    );
+  }
+  const options = {
+    apiKey,
+    model,
+    fetchImpl,
+    signal: AbortSignal.timeout(timeoutMs),
+  };
   const passages = jobPassages(jobDescription);
-  const classified = validateClassification(await requestStructured("classification", classificationSchema(passages),
-    classificationInstructions, { jobDescription, passages }, options), jobDescription);
-  const requirements = classified.filter((item) => requirementCategories.includes(item.category));
+  const classified = validateClassification(
+    await requestStructured(
+      "classification",
+      classificationSchema(passages),
+      classificationInstructions,
+      { jobDescription, passages },
+      options,
+    ),
+    jobDescription,
+  );
+  const requirements = classified.filter((item) =>
+    requirementCategories.includes(item.category),
+  );
   if (!requirements.length) {
-    throw new FitAnalysisError("no_requirements",
-      "No assessable role requirements were found. Submit a job description with responsibilities or qualifications.", 422);
+    throw new FitAnalysisError(
+      "no_requirements",
+      "No assessable role requirements were found. Submit a job description with responsibilities or qualifications.",
+      422,
+    );
   }
-  const result = validateModelAssessment(await requestStructured("assessment", assessmentSchema(requirements),
-    assessmentInstructions, { requirements, sources: fitSources }, options), requirements);
-  const citedSources = [...new Map(result.requirements.flatMap((item) => item.sources).map((source) => [source.id, source])).values()];
-  const projects = citedSources.filter((source) => /project/i.test(source.kind));
-  return buildFitReport(result.requirements, {
-    relevantSkills: [],
-    relevantExperience: citedSources.filter((source) => source.kind === "Professional experience").map((source) => source.title),
-    relevantProjects: projects.map((source) => ({
-      name: source.title, source: source.url, reason: "Cited as supporting evidence in the assessment.",
-    })),
-  }, { model, summary: result.summary,
-    excludedContent: classified.filter((item) => excludedCategories.includes(item.category)) });
+  const result = validateModelAssessment(
+    await assessInBatches(requirements, options),
+    requirements,
+  );
+  const citedSources = [
+    ...new Map(
+      result.requirements
+        .flatMap((item) => item.sources)
+        .map((source) => [source.id, source]),
+    ).values(),
+  ];
+  const projects = citedSources.filter((source) =>
+    /project/i.test(source.kind),
+  );
+  return buildFitReport(
+    result.requirements,
+    {
+      relevantSkills: [],
+      relevantExperience: citedSources
+        .filter((source) => source.kind === "Professional experience")
+        .map((source) => source.title),
+      relevantProjects: projects.map((source) => ({
+        name: source.title,
+        source: source.url,
+        reason: "Cited as supporting evidence in the assessment.",
+      })),
+    },
+    {
+      model,
+      summary: result.summary,
+      excludedContent: classified.filter((item) =>
+        excludedCategories.includes(item.category),
+      ),
+    },
+  );
 }

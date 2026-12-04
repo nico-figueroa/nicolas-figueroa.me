@@ -1,0 +1,281 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+---
+
+<SiteLayout
+  title="Owner Dashboard"
+  description="Private owner access for aggregate portfolio interactions."
+>
+  <section class="mx-auto max-w-5xl">
+    <h1 class="text-4xl font-semibold tracking-tight">Owner Dashboard</h1>
+    <p class="mt-4 leading-7 text-[var(--muted)]">
+      This private dashboard uses Netlify Identity and is limited to accounts
+      with the owner role. It shows aggregate counts and response-linked
+      feedback totals only.
+    </p>
+    <p class="mt-3 text-sm text-[var(--muted)]">
+      <a class="text-[var(--accent)] underline" href="/privacy-policy/">
+        Privacy Policy
+      </a>
+    </p>
+    <p
+      class="mt-6 min-h-6 text-sm text-[var(--muted)]"
+      data-owner-status
+      aria-live="polite"
+    ></p>
+    <button
+      class="button button-secondary mt-3"
+      type="button"
+      data-owner-logout
+      hidden
+    >
+      Sign out
+    </button>
+
+    <form class="mt-6 max-w-xl space-y-4" data-owner-login>
+      <div>
+        <label class="font-medium" for="owner-email">
+          Owner email
+        </label>
+        <input
+          class="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
+          id="owner-email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          required
+        />
+      </div>
+      <div>
+        <label class="font-medium" for="owner-password">
+          Password
+        </label>
+        <input
+          class="mt-2 w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
+          id="owner-password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+      </div>
+      <button class="button button-primary" type="submit">
+        Sign in
+      </button>
+      <button class="button button-secondary" type="button" data-owner-recover>
+        Email a password reset link
+      </button>
+      <p class="text-sm text-[var(--muted)]">
+        First-time access requires a Netlify Identity invitation. Open an
+        invitation or password-reset link to set a password here; no password is
+        created from this sign-in form. If sign-in says the email is not
+        confirmed, confirm it through Netlify Identity before retrying.
+      </p>
+    </form>
+
+    <form class="mt-6 max-w-xl space-y-4" data-owner-invite hidden>
+      <input name="username" autocomplete="username" type="hidden" />
+      <label class="font-medium" for="owner-invite-password">
+        Choose a password
+      </label>
+      <input
+        class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
+        id="owner-invite-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
+        required
+      />
+      <button class="button button-primary" type="submit">
+        Accept invitation
+      </button>
+    </form>
+
+    <form class="mt-6 max-w-xl space-y-4" data-owner-recovery hidden>
+      <input name="username" autocomplete="username" type="hidden" />
+      <label class="font-medium" for="owner-recovery-password">
+        Set a new password
+      </label>
+      <input
+        class="w-full rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 text-[var(--text)]"
+        id="owner-recovery-password"
+        name="password"
+        type="password"
+        autocomplete="new-password"
+        minlength="8"
+        required
+      />
+      <button class="button button-primary" type="submit">
+        Save new password
+      </button>
+    </form>
+
+    <section
+      class="mt-10"
+      data-owner-dashboard
+      aria-labelledby="owner-dashboard-title"
+      hidden
+    >
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <h2 class="text-2xl font-semibold" id="owner-dashboard-title">
+          Aggregate activity
+        </h2>
+        <button class="button button-secondary" type="button" data-owner-export>
+          Download activity export
+        </button>
+      </div>
+      <p class="mt-2 text-sm text-[var(--muted)]">
+        Resume values count link clicks, not confirmed downloads. Counts are
+        aggregate; no visitor history is shown.
+      </p>
+      <div class="mt-6 overflow-x-auto rounded-xl border border-[var(--line)]">
+        <table class="w-full min-w-[42rem] text-left text-sm">
+          <caption class="sr-only">Daily aggregate interaction counts</caption>
+          <thead class="bg-[var(--surface)]">
+            <tr>
+              <th class="p-3" scope="col">
+                Date
+              </th>
+              <th class="p-3" scope="col">
+                Metric
+              </th>
+              <th class="p-3" scope="col">
+                Module
+              </th>
+              <th class="p-3" scope="col">
+                Page
+              </th>
+              <th class="p-3 text-right" scope="col">
+                Count
+              </th>
+            </tr>
+          </thead>
+          <tbody data-owner-aggregates></tbody>
+        </table>
+      </div>
+
+      <h2 class="mt-10 text-2xl font-semibold">
+        Response feedback (90-day window)
+      </h2>
+      <div class="mt-4 overflow-x-auto rounded-xl border border-[var(--line)]">
+        <table class="w-full min-w-[28rem] text-left text-sm">
+          <caption class="sr-only">Aggregate response feedback totals</caption>
+          <thead class="bg-[var(--surface)]">
+            <tr>
+              <th class="p-3" scope="col">
+                Module
+              </th>
+              <th class="p-3" scope="col">
+                Vote
+              </th>
+              <th class="p-3 text-right" scope="col">
+                Count
+              </th>
+            </tr>
+          </thead>
+          <tbody data-owner-feedback></tbody>
+        </table>
+      </div>
+
+      <div class="mt-10 flex flex-wrap items-center justify-between gap-4">
+        <h2 class="text-2xl font-semibold">
+          Adaptation controls and audit log
+        </h2>
+        <div class="flex flex-wrap gap-3">
+          <button
+            class="button button-secondary"
+            type="button"
+            data-owner-control="enable"
+            data-module="guide"
+          >
+            Enable Guide adaptation
+          </button>
+          <button
+            class="button button-secondary"
+            type="button"
+            data-owner-control="revert"
+            data-module="guide"
+          >
+            Revert Guide change
+          </button>
+          <button
+            class="button button-secondary"
+            type="button"
+            data-owner-control="disable"
+            data-module="guide"
+          >
+            Disable Guide adaptation
+          </button>
+        </div>
+      </div>
+      <p class="mt-3 text-sm text-[var(--muted)]" data-owner-adaptation-status>
+        Guide adaptation requires a verified retrieval-quality gate and owner
+        approval for promotion.
+      </p>
+      <p class="mt-2 text-sm text-[var(--muted)]">
+        The Guide experiment compares five versus three retrieved evidence
+        items. Review retrieval quality for the displayed corpus generation
+        before enabling; a corpus change disables adaptation and requires a
+        fresh review.
+      </p>
+      <p class="mt-2 text-sm text-[var(--muted)]">
+        Votes are public and unauthenticated and may be manipulated. Passing
+        gates does not establish trustworthiness.
+      </p>
+      <div
+        class="mt-4 space-y-2"
+        data-guide-evaluation
+        aria-live="polite"
+      ></div>
+      <button
+        class="button button-secondary mt-3"
+        type="button"
+        data-guide-approve
+        disabled
+      >
+        Review pending candidate
+      </button>
+      <dialog
+        class="max-w-lg rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-[var(--text)]"
+        data-guide-confirm
+        aria-labelledby="guide-confirm-title"
+        aria-describedby="guide-confirm-description"
+      >
+        <h3 id="guide-confirm-title" class="text-xl font-semibold">
+          Approve Guide candidate?
+        </h3>
+        <p id="guide-confirm-description" class="mt-3">
+          Change the active evidence limit from five to three? Public votes can
+          be manipulated. The gates and experiment version will be checked
+          again.
+        </p>
+        <div class="mt-5 flex flex-wrap gap-3">
+          <button
+            class="button button-secondary"
+            type="button"
+            data-guide-cancel
+            autofocus
+          >
+            Cancel
+          </button>
+          <button
+            class="button button-primary"
+            type="button"
+            data-guide-confirm-approve
+          >
+            Confirm approval
+          </button>
+        </div>
+      </dialog>
+      <ol
+        class="mt-4 list-inside list-decimal space-y-2 text-sm text-[var(--muted)]"
+        data-owner-changes
+      ></ol>
+    </section>
+  </section>
+</SiteLayout>
+
+<script>
+  import "../scripts/owner-dashboard.mjs";
+</script>

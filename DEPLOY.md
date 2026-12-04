@@ -1,114 +1,94 @@
 # Netlify deployment
 
-This repository is configured for Netlify's Git-based continuous deployment.
-The project root is the repository root; the site is built as static Astro
-output, with Node.js Netlify Functions for the Guide and Fit endpoints.
+The repository is a single Netlify project. No Azure service is required.
 
-## Connect the repository
+## Build configuration
 
-1. In Netlify, choose **Add new site → Import an existing project** and connect
-   the GitHub repository `nico-figueroa/nicolas-figueroa.me`.
-2. Select `main` as the production branch.
-3. Use the build settings below. `netlify.toml` already defines these values,
-   so Netlify should detect them automatically.
+`netlify.toml` already sets:
 
-| Netlify setting | Value |
+| Setting | Value |
 | --- | --- |
-| Base directory | Leave blank (repository root) |
 | Build command | `npm run build` |
 | Publish directory | `dist` |
 | Functions directory | `functions` |
-| Package manager | npm (`package-lock.json`) |
-| Node.js version | 22.x (the repository sets `NODE_VERSION = "22"`; package requires Node.js 22.12 or newer) |
+| Node version | 22 |
+| Scheduled cleanup | Daily |
 
-No separate adapter, install command, or Python runtime is needed to deploy.
-Netlify installs the npm dependencies from the lockfile. Python is used only
-for the corpus-building scripts and tests, not for deployed Functions.
+Connect `nico-figueroa/nicolas-figueroa.me` to the Netlify project and deploy the
+production branch normally. Netlify installs dependencies from
+`package-lock.json`.
+
+## Database
+
+The project database is already created. Verify that:
+
+1. `@netlify/database` remains in `package.json`.
+2. The project has an enabled database under **Data & Storage → Database**.
+3. Deploy Preview creation is allowed so Netlify can create isolated database
+   branches.
+
+`NETLIFY_DB_URL` is injected by Netlify automatically. Do not copy a production
+connection string into repository files or ordinary browser-visible variables.
+The migrations in `netlify/database/migrations/` are applied automatically
+before a deploy publishes. Once applied, never edit or rename them.
+
+## Identity
+
+Configure Identity entirely in **Project configuration → Identity**:
+
+1. Keep registration set to **Invite only**.
+2. Set the required `OWNER_IDENTITY_EMAIL` environment variable to the exact
+   owner email used in Identity.
+3. Invite that email address.
+4. Ensure confirmation/invite links point to the production site. Links
+   requested from a Deploy Preview return to that preview; the shared
+   `identity-callback.js` forwards any Identity token hash to `/owner/` on
+   whichever origin receives it.
+5. If Identity reports `Email not confirmed`, confirm the account through its
+   confirmation email or the Identity dashboard before sign-in.
+
+Owner authorization is enforced server-side: a signed-in Identity account is
+an owner when its email matches `OWNER_IDENTITY_EMAIL`, or when it carries the
+`owner` role (optionally assigned in the Identity dashboard; role changes take
+effect on the next login or token refresh). Do not add an Identity event
+Function (`identity.mjs`, `identity-signup`, etc.): Netlify calls it on the
+deploy's own URL, protected Deploy Previews answer 401, and Identity then
+fails invite/recovery verification with `Database error updating user`. The
+code never stores owner passwords, MFA state, or session tokens in application
+Postgres.
 
 ## Environment variables
 
-In **Site configuration → Environment variables**, add only:
+Set these only where needed:
 
-| Variable | Required? | Purpose |
+| Variable | Scope | Notes |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | For Fit and generated Guide answers | Enables Fit classification/assessment, generated Guide answers and embedding-based query search. Without it, Fit returns an explicit unavailable error; the Guide still returns matching local evidence. |
+| `INTERACTION_ID_SECRET` | Functions | Required to sign response feedback IDs; random value of at least 32 bytes. |
+| `OPENAI_API_KEY` | Functions | Required only for Guide/Fit AI requests. |
+| `OPENAI_CALLS_ENABLED` | Functions | Set to `true` only after enabling provider calls. |
+| `OPENAI_PROVIDER_USD_50_MONTHLY_LIMIT_CONFIRMED` | Functions | Set to `true` only after separately verifying the account-side limit. |
+| `GUIDE_ADAPTATION_QUALITY_VERIFIED` | Functions | Set to `true` after reviewing retrieval quality for the deployed corpus. |
+| `OWNER_IDENTITY_EMAIL` | Functions | Required exact owner email; the server authorizes the signed-in Identity account with this email. |
+| `OPENAI_MODEL` | Functions | Optional Fit model override. Defaults to `gpt-6-luna`, OpenAI's recommended replacement for the deprecated GPT-4.1 mini. |
 
-Set secrets in Netlify, not in source files or committed `.env` files. For
-production AI responses, make `OPENAI_API_KEY` available to the production
-deploy's Functions. Add it to Deploy Previews only if previews should also use
-the paid OpenAI service. Do not expose it as a client-side/public build variable.
-The application has built-in model defaults, so do not add `OPENAI_MODEL` or
-`OPENAI_EMBEDDING_MODEL` as Netlify secret variables. Their non-secret model
-identifiers also appear in source and corpus metadata, which causes Netlify's
-secret scanner to reject the build when it treats those values as secrets.
-The site and its evidence-only Guide fallback work when `OPENAI_API_KEY` is
-unset. Fit requires the key; it does not fall back to rules-based scoring.
-
-### If Netlify reports model values as exposed secrets
-
-Open **Site configuration → Environment variables** and delete
-`OPENAI_MODEL` and `OPENAI_EMBEDDING_MODEL` from the site and any shared/team
-environment configuration. They are optional overrides, not credentials; this
-project uses its built-in model defaults. Keep the secret scanner enabled and
-leave `OPENAI_API_KEY` configured if Fit or generated Guide answers are wanted.
-Then trigger a fresh deploy.
-
-If a Guide request displays “Failed to fetch,” open the deployed page and
-`/.netlify/functions/ai-guide` in a private/incognito window. A `401` from both
-URLs indicates site/deploy access protection, not an OpenAI configuration
-problem. Make the production site publicly accessible, then retry. Without an
-OpenAI key the function should still return cited local evidence.
+Do not set the former Azure, Brevo, owner password, or owner session variables.
+Rotate or revoke any obsolete credentials that were previously stored locally
+or in retired services.
 
 ## Deploy and verify
 
-After saving the settings, trigger the initial deploy. Subsequent commits
-pushed to `main` deploy automatically; other branches can use Deploy Previews.
-The existing [`netlify.toml`](./netlify.toml) also configures response security
-headers and the Node.js Functions directory.
+After the first deploy:
 
-The Content Security Policy allows same-origin Function requests and scripts.
-Keep the closing quote in the `connect-src 'self';` directive intact; a
-malformed directive blocks browser calls to the Guide and Fit endpoints.
-Theme behavior is served from `/scripts/theme-toggle.js` so the static pages
-do not need an inline-script exception.
+1. Confirm both native database migrations succeeded in the deploy log.
+2. Submit an aggregate event and feedback through the public UI, then verify
+   the owner dashboard sees the aggregate data.
+3. Open the Identity invitation and complete `/owner/` sign-in.
+4. Confirm a signed-out user receives 401, a signed-in member without the
+   `owner` role receives 403, and the invited owner can load/export the dashboard.
+5. Verify Guide retrieval uses the deployed Netlify corpus when OpenAI is
+   enabled.
+6. Verify the daily `retention-cleanup` schedule is present and function logs
+   report success or backlog.
 
-After deployment, verify:
-
-- The home page and content routes load.
-- `/.netlify/functions/ai-guide` and
-  `/.netlify/functions/check-nicos-fit` respond when submitted through their
-  site forms.
-- The production site's visitor-access settings allow public requests. Site or
-  deploy protection can return `401 Unauthorized` for both pages and Functions
-  before application code runs; keep production public for a public portfolio
-  and apply access restrictions to previews only if desired.
-- The Contact form appears under **Forms** in the Netlify site dashboard after
-  a successful production deploy. If it does not, enable form detection in
-  **Forms** and redeploy. Its form name is `contact`; configure email
-  notifications under **Forms → Notifications** if desired.
-- If the Guide is used without an OpenAI key, it should return local cited
-  evidence instead of generated answers.
-- Fit makes two sequential OpenAI requests under a shared 45-second model deadline.
-  Ensure the deployed synchronous Function execution limit permits the full request,
-  including input extraction (allow at least 60 seconds). A shorter hosting timeout
-  can interrupt the request before the application can return its explicit error.
-- Verify Fit excludes benefits/commentary, displays cited evidence and classifies
-  human capabilities separately. Only technical/engineering gaps get study estimates.
-
-## Local checks before deployment
-
-```powershell
-npm ci
-npm run test:all
-```
-
-`npm run build` creates the `dist` directory that Netlify publishes.
-`npm run dev` runs Astro locally; Netlify Forms submissions are processed only
-by a deployed Netlify site.
-
-`npm run test:fit-live` uses the root `.env` key to run a small synthetic job-description
-evaluation against the real Fit model (two paid requests per case). It checks semantic
-classification and evidence conclusions, unlike mocked unit tests. Run it before
-deploying model or prompt changes. It fails if the key is missing or checks fail.
-Local changes to backend modules imported by `astro.config.mjs` require restarting
-the development server; browser refresh alone does not reload those handlers.
+Identity login cannot be validated with `netlify dev`; use a Deploy Preview or
+production deploy for that check.

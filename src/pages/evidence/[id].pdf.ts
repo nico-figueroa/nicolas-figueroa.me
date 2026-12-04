@@ -22,7 +22,9 @@ export function getStaticPaths() {
   return (evidence as EvidenceRecord[]).map((item) => {
     const sourcePath = resolve(contentRoot, item.file);
     if (!sourcePath.startsWith(`${evidenceRoot}${sep}`)) {
-      throw new Error(`Evidence file must remain inside src/content: ${item.id}`);
+      throw new Error(
+        `Evidence file must remain inside src/content: ${item.id}`,
+      );
     }
     return {
       params: { id: item.id },

@@ -9,8 +9,13 @@ toggle?.addEventListener("click", () => {
   const isDark = root.dataset.theme !== "light";
   root.dataset.theme = isDark ? "light" : "dark";
   if (themeColor) {
-    themeColor.content = getComputedStyle(root).getPropertyValue("--background").trim();
+    themeColor.content = getComputedStyle(root)
+      .getPropertyValue("--background")
+      .trim();
   }
-  toggle.setAttribute("aria-label", `Switch to ${isDark ? "dark" : "light"} theme`);
+  toggle.setAttribute(
+    "aria-label",
+    `Switch to ${isDark ? "dark" : "light"} theme`,
+  );
   toggle.textContent = `${isDark ? "Dark" : "Light"} theme`;
 });

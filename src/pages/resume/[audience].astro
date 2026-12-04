@@ -30,22 +30,27 @@ export function getStaticPaths() {
     spokenLanguages: "Spoken languages",
   };
   return resume.views.map((view) => {
-    const skillFilters: Partial<Record<SkillGroupKey, string[]>> = view.skillFilters;
-    const skillGroups = view.skillGroups.map((key) => {
-      if (!isSkillGroupKey(key)) throw new Error(`Unknown resume skill group: ${key}.`);
-      const skills = key === "spokenLanguages"
-        ? profile.spokenLanguages
-        : profile.skills[key];
-      const filter = skillFilters[key];
-      const selectedSkills = filter
-        ? skills.filter((skill) => filter.includes(skill))
-        : skills;
-      return {
-        key,
-        label: skillGroupLabels[key],
-        skills: selectedSkills,
-      };
-    }).filter((group) => group.skills.length > 0);
+    const skillFilters: Partial<Record<SkillGroupKey, string[]>> =
+      view.skillFilters;
+    const skillGroups = view.skillGroups
+      .map((key) => {
+        if (!isSkillGroupKey(key))
+          throw new Error(`Unknown resume skill group: ${key}.`);
+        const skills =
+          key === "spokenLanguages"
+            ? profile.spokenLanguages
+            : profile.skills[key];
+        const filter = skillFilters[key];
+        const selectedSkills = filter
+          ? skills.filter((skill) => filter.includes(skill))
+          : skills;
+        return {
+          key,
+          label: skillGroupLabels[key],
+          skills: selectedSkills,
+        };
+      })
+      .filter((group) => group.skills.length > 0);
     const detailsBySection = {
       experience: profile.experience.positions.filter((position) =>
         view.experienceTitles.includes(position.title),
@@ -55,15 +60,15 @@ export function getStaticPaths() {
         .map((name) => projects.find((project) => project.name === name))
         .filter((project) => project !== undefined),
       education: [
-      ...profile.education.map((item) => ({
-        label: item.name,
-        institution: item.institution,
-        period: item.period,
-        detail: item.detail,
-        evidence: (item.evidenceIds || [])
-          .map((id) => evidenceById.get(id))
-          .filter((item) => item !== undefined),
-      })),
+        ...profile.education.map((item) => ({
+          label: item.name,
+          institution: item.institution,
+          period: item.period,
+          detail: item.detail,
+          evidence: (item.evidenceIds || [])
+            .map((id) => evidenceById.get(id))
+            .filter((item) => item !== undefined),
+        })),
       ],
     };
     type ResumeSection = {
@@ -75,7 +80,8 @@ export function getStaticPaths() {
       };
     }[keyof typeof detailsBySection];
     const sectionTitles: Record<string, string> = view.sectionTitles;
-    const sectionDescriptions: Record<string, string> = view.sectionDescriptions;
+    const sectionDescriptions: Record<string, string> =
+      view.sectionDescriptions;
     const sections = resume.sections
       .filter((section) => section.audiences.includes(view.slug))
       .map((section): ResumeSection => {
@@ -85,19 +91,37 @@ export function getStaticPaths() {
         };
         switch (section.id) {
           case "experience":
-            return { ...content, id: "experience", details: detailsBySection.experience };
+            return {
+              ...content,
+              id: "experience",
+              details: detailsBySection.experience,
+            };
           case "skills":
-            return { ...content, id: "skills", details: detailsBySection.skills };
+            return {
+              ...content,
+              id: "skills",
+              details: detailsBySection.skills,
+            };
           case "projects":
-            return { ...content, id: "projects", details: detailsBySection.projects };
+            return {
+              ...content,
+              id: "projects",
+              details: detailsBySection.projects,
+            };
           case "education":
-            return { ...content, id: "education", details: detailsBySection.education };
+            return {
+              ...content,
+              id: "education",
+              details: detailsBySection.education,
+            };
           default:
             throw new Error(`Unknown resume section: ${section.id}.`);
         }
       })
-      .sort((left, right) =>
-        view.sectionOrder.indexOf(left.id) - view.sectionOrder.indexOf(right.id),
+      .sort(
+        (left, right) =>
+          view.sectionOrder.indexOf(left.id) -
+          view.sectionOrder.indexOf(right.id),
       );
 
     return {
@@ -113,14 +137,22 @@ const { view, sections }: Props = Astro.props;
 
 <SiteLayout title={`${view.label} Resume`} description={view.focus} wide>
   <article class="w-full" data-resume-presentation={view.presentation}>
-    <a class="text-sm text-[var(--accent)] underline" href="/resume/">All resume views</a>
+    <a class="text-sm text-[var(--accent)] underline" href="/resume/">
+      All resume views
+    </a>
     <p class="mb-4 mt-8 text-sm font-medium uppercase tracking-[0.18em] text-[var(--accent)]">
       {view.label} perspective
     </p>
-    <h1 class="text-4xl font-semibold tracking-tight md:text-5xl">{view.label} Resume</h1>
+    <h1 class="text-4xl font-semibold tracking-tight md:text-5xl">
+      {view.label} Resume
+    </h1>
     <p class="mt-4 text-lg text-[var(--text)]">{profile.headline}</p>
     <p class="mt-6 text-lg leading-8 text-[var(--muted)]">{view.focus}</p>
-    <a class="mt-4 inline-flex text-sm text-[var(--accent)] underline" href="/evidence/resume-pdf.pdf" download="Resume_Nicolas_Figueroa_Simp.pdf">
+    <a
+      class="mt-4 inline-flex text-sm text-[var(--accent)] underline"
+      href="/evidence/resume-pdf.pdf"
+      download="Resume_Nicolas_Figueroa_Simp.pdf"
+    >
       Download Resume PDF
     </a>
     <div class="mt-8 max-w-5xl">
@@ -137,10 +169,20 @@ const { view, sections }: Props = Astro.props;
               {section.details.map((position) => (
                 <ResponsiveCard title={position.title}>
                   <OrganizationLogo organization={position.organization} />
-                  <p class="mt-1 text-sm text-[var(--accent)]">{position.period}</p>
-                  {position.location && <p class="mt-1 text-sm text-[var(--muted)]">{position.location}</p>}
+                  <p class="mt-1 text-sm text-[var(--accent)]">
+                    {position.period}
+                  </p>
+                  {position.location && (
+                    <p class="mt-1 text-sm text-[var(--muted)]">
+                      {position.location}
+                    </p>
+                  )}
                   <ul class="mt-3 list-inside list-disc space-y-2 text-sm leading-6 text-[var(--muted)]">
-                    {position.highlights.slice(0, view.experienceHighlightLimit).map((highlight) => <li>{highlight}</li>)}
+                    {position.highlights
+                      .slice(0, view.experienceHighlightLimit)
+                      .map((highlight) => (
+                        <li>{highlight}</li>
+                      ))}
                   </ul>
                 </ResponsiveCard>
               ))}
@@ -153,7 +195,10 @@ const { view, sections }: Props = Astro.props;
                   {group.key === "spokenLanguages" ? (
                     <SpokenLanguages languages={group.skills} />
                   ) : (
-                    <TechnologyBanners technologies={group.skills} label={`${group.label} skills`} />
+                    <TechnologyBanners
+                      technologies={group.skills}
+                      label={`${group.label} skills`}
+                    />
                   )}
                 </ResponsiveCard>
               ))}
@@ -166,24 +211,35 @@ const { view, sections }: Props = Astro.props;
                   <li class="min-w-0">
                     <ResponsiveCard title={detail.label}>
                       <OrganizationLogo organization={detail.institution} />
-                      <p class="mt-1 text-sm text-[var(--accent)]">{detail.period}</p>
-                      {detail.detail && <p class="mt-2 text-[var(--muted)]">{detail.detail}</p>}
-                    {detail.evidence?.length > 0 && (
-                      <ul class="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
-                        {detail.evidence.map((item) => (
-                          <li>
-                            <a class="text-sm text-[var(--accent)] underline" href={`/evidence/${item.id}.pdf`} target="_blank" rel="noopener noreferrer">
-                              Evidence: {item.title}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                      <p class="mt-1 text-sm text-[var(--accent)]">
+                        {detail.period}
+                      </p>
+                      {detail.detail && (
+                        <p class="mt-2 text-[var(--muted)]">{detail.detail}</p>
+                      )}
+                      {detail.evidence?.length > 0 && (
+                        <ul class="mt-3 space-y-2 border-t border-[var(--line)] pt-3">
+                          {detail.evidence.map((item) => (
+                            <li>
+                              <a
+                                class="text-sm text-[var(--accent)] underline"
+                                href={`/evidence/${item.id}.pdf`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                Evidence: {item.title}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </ResponsiveCard>
                   </li>
                 ))}
               </ul>
-              <h3 class="mt-6 text-lg font-semibold">Credentials and training</h3>
+              <h3 class="mt-6 text-lg font-semibold">
+                Credentials and training
+              </h3>
               <CertificationCards />
             </>
           )}
@@ -192,22 +248,46 @@ const { view, sections }: Props = Astro.props;
               <div class="mt-4 grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {section.details.map((project) => (
                   <ResponsiveCard title={project.name}>
-                    <p class="mt-2 flex-1 leading-6 text-sm text-[var(--muted)]">{project.description}</p>
-                    <TechnologyBanners technologies={project.technologies} label={`${project.name} technologies`} />
-                    <a class="mt-4 break-words text-sm text-[var(--accent)] underline" href={project.source}>Project details</a>
+                    <p class="mt-2 flex-1 leading-6 text-sm text-[var(--muted)]">
+                      {project.description}
+                    </p>
+                    <TechnologyBanners
+                      technologies={project.technologies}
+                      label={`${project.name} technologies`}
+                    />
+                    <a
+                      class="mt-4 break-words text-sm text-[var(--accent)] underline"
+                      href={project.source}
+                    >
+                      Project details
+                    </a>
                     {project.relatedLinks?.map((link) => (
-                      <a class="mt-3 break-words text-sm text-[var(--accent)] underline" href={link.url}>{link.label}</a>
+                      <a
+                        class="mt-3 break-words text-sm text-[var(--accent)] underline"
+                        href={link.url}
+                      >
+                        {link.label}
+                      </a>
                     ))}
                   </ResponsiveCard>
                 ))}
               </div>
-              <a class="mt-5 inline-flex text-[var(--accent)] underline" href="/projects/">Browse all projects</a>
+              <a
+                class="mt-5 inline-flex text-[var(--accent)] underline"
+                href="/projects/"
+              >
+                Browse all projects
+              </a>
             </>
           )}
         </ResponsiveCard>
       ))}
     </div>
-    <a class="mt-8 inline-flex text-[var(--accent)] underline" href="/contact/">Contact</a>
+    <a class="mt-8 inline-flex text-[var(--accent)] underline" href="/contact/">
+      Contact
+    </a>
   </article>
-  <GuidePrompt question={`What additional information is relevant to the ${view.label} perspective?`} />
+  <GuidePrompt
+    question={`What additional information is relevant to the ${view.label} perspective?`}
+  />
 </SiteLayout>

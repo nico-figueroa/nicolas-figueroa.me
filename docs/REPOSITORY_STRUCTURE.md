@@ -35,3 +35,8 @@ nicolas-figueroa.me/
 ```
 
 The Netlify Functions use Node.js as documented in ADR-005. Python scripts build the local corpus and embeddings; `data/source_content.json` is an ignored intermediate artifact.
+
+> **Snapshot notice:** The tree above is an older, partial repository snapshot;
+> it omits the current interaction/owner Function handlers, SQL/adaptation
+> modules, and migration files. For current navigation, see the repository map
+> in [README](../README.md) and the [implemented architecture](./ARCHITECTURE.md).

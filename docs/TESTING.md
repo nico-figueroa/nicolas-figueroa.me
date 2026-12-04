@@ -1,86 +1,55 @@
-# Testing Strategy
+# Testing strategy
 
-## Unit Testing
+Automated tests validate repository behavior without claiming that Netlify,
+Identity, or OpenAI are live.
 
-Python functions
+## Automated coverage
 
-Similarity search
+The Node `node:test` suite covers:
 
-Prompt generation
+- Astro routes, content, responsive markup, and CSP behavior;
+- Guide retrieval, provenance, ranking, synthesis, and failure responses;
+- Fit validation and bounded provider behavior;
+- Netlify Postgres aggregate writes, feedback uniqueness, adaptation state, and
+  transaction retry/rollback behavior;
+- Netlify Identity role requirements for owner dashboard, export, and controls;
+- native migration layout, reviewed vector seed generation, and retention;
+- signed response identifiers and client adaptation controls.
 
-Job analysis logic
+Database and Identity calls are replaced with focused fakes in unit tests. The
+tests prove request/transaction behavior but not a deployed database branch,
+Netlify Identity configuration, email delivery, or provider billing.
 
----
+Python tests validate the corpus-generation pipeline and accessibility-related
+generated output.
 
-# Integration Testing
+## Commands
 
-AI Guide end-to-end
-
-Fit Analysis end-to-end
-
-Deployment verification
-
----
-
-# UI Testing
-
-Navigation
-
-Mobile responsiveness
-
-Dark mode
-
-Accessibility
-
----
-
-# Performance Testing
-
-Lighthouse
-
-Page speed
-
-Core Web Vitals
-
----
-
-# Security Testing
-
-Prompt injection validation
-
-Input sanitation
-
-Rate limiting
-
-Environment variable isolation
-
----
-
-# Regression Testing
-
-All critical user journeys before release.
-
-## Local commands
-
-- `npm test` runs JavaScript content, retrieval, and endpoint tests.
-- `npm run test:node-coverage` runs Node's built-in coverage report.
-- `npm run build` generates static routes.
-- `python -m pytest --cov=scripts --cov-report=term-missing --cov-report=xml --cov-report=html` runs Python pipeline and generated-page accessibility tests after a build and writes `coverage.xml` and `htmlcov/`.
-- `npm run test:all` runs the build, Node tests with coverage, and Python tests with coverage.
-
-The repository's pytest configuration disables the unused AnyIO and LangSmith
-plugins, which may be installed in a shared Python environment. Pytest coverage
-remains enabled, and warnings from project code and other dependencies remain visible.
-
-## AI Guide handler coverage
-
-`tests/ai-guide.test.mjs` covers request validation, rate limiting, configuration
-validation, no-evidence responses, cited answers, and AI-service failure fallbacks.
-OpenAI requests are mocked and environment variables are restored after each test;
-no credentials or live API calls are required.
-
-Run the focused suite with a handler-specific coverage gate:
-
-```shell
-node --test --experimental-test-coverage --test-coverage-include="functions/ai-guide.mjs" --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/ai-guide.test.mjs
+```powershell
+npm ci
+npm test
+npm run build
+npm run test:python
+npm run test:all
 ```
+
+`npm run test:all` runs the Astro build, Node tests with coverage, and Python
+tests with coverage. `npm run test:fit-live` performs real OpenAI requests and
+can incur charges.
+
+## Required deploy verification
+
+After deployment, verify:
+
+1. both Netlify Database migrations complete on a Deploy Preview;
+2. aggregate events and feedback persist and appear in the owner dashboard;
+3. owner invitation and password login complete on a deploy;
+4. signed-out users receive 401 and non-owner Identity users receive 403;
+5. Guide retrieval returns only reviewed corpus evidence;
+6. scheduled retention logs report success or backlog;
+7. no obsolete Azure, Brevo, owner password, or custom session variables are
+   configured.
+
+Netlify Identity is not available under `netlify dev`; perform those checks on
+a Deploy Preview or production deploy. Database previews can contain production
+data, so do not share preview links publicly.
