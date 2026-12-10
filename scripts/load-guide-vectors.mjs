@@ -1,3 +1,5 @@
+// Loads and prepares guide vector data for seeding into the database.
+
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
@@ -10,8 +12,9 @@ import {
 } from "../src/server/guide-sql.mjs";
 
 export const GUIDE_SOURCE_REVISION =
-  "59df0957222bb7bd138438ac80c156da60991c085b90a5daf4526d7f23c28aff";
+  "59df0957222bb7bd138438ac80c156da60991c085b90a5daf4526d7f23c28aff"; // SHA-256 hash of the reviewed corpus snapshot
 
+// Prepares guide rows by validating and combining corpus, metadata, and embedding artifacts.
 export async function prepareGuideRows() {
   const [corpusBytes, metadataBytes, embeddingBytes] = await Promise.all([
     readFile(new URL("../data/corpus.json", import.meta.url)),
@@ -88,6 +91,7 @@ export async function prepareGuideRows() {
   });
 }
 
+// Escapes SQL text values to prevent injection and formatting issues.
 function sqlText(value) {
   return `'${value.replaceAll("'", "''")}'`;
 }
@@ -131,6 +135,7 @@ COMMIT;
 `;
 }
 
+// Entry point for the script, handling command-line arguments and invoking the main function.
 async function main(args) {
   if (args.length === 1 && args[0] === "--check") {
     const rows = await prepareGuideRows();

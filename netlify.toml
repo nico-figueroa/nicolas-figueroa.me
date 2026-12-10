@@ -1,20 +1,27 @@
+# Configure how Netlify builds and deploys the site.
 [build]
-command = "npm run build"
-publish = "dist"
-functions = "functions"
+command = "npm run build"  # Run the project's production build.
+publish = "dist"           # Deploy the generated static site from /dist.
+functions = "functions"    # Use /functions for Netlify Functions.
 
+
+# Build environment configuration.
 [build.environment]
-NODE_VERSION = "22"
+NODE_VERSION = "22"  # Use Node.js 22 during Netlify builds.
 
+
+# Run the retention cleanup function once per day.
 [functions."retention-cleanup"]
 schedule = "@daily"
 
+
+# Apply security-related HTTP headers to all Netlify-served site paths.
 [[headers]]
 for = "/*"
 
-  [headers.values]
-  X-Content-Type-Options = "nosniff"
-  X-Frame-Options = "DENY"
-  Referrer-Policy = "strict-origin-when-cross-origin"
-  Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-  Content-Security-Policy = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src https://app.netlify.com; object-src 'none'; script-src 'self' 'sha256-Ob/z7smzKJGFdMGHiYHvik0pzOqdUCQ9Qa2zSrkvshs='; style-src 'self' 'sha256-dH+oOZOdDv+MWU0F8bCZOoFHX0jFM4+bwNqOKujbv90=' 'sha256-zDoKDigpgpKnMKXQ1PMXUNqG1nDR7/0KlMazHLznt9w='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ingesteer.services-prod.nsvcs.net;"
+[headers.values]
+X-Content-Type-Options = "nosniff"
+X-Frame-Options = "DENY"
+Referrer-Policy = "strict-origin-when-cross-origin"
+Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+Content-Security-Policy = "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src https://app.netlify.com; object-src 'none'; script-src 'self' 'sha256-Ob/z7smzKJGFdMGHiYHvik0pzOqdUCQ9Qa2zSrkvshs='; style-src 'self' 'sha256-dH+oOZOdDv+MWU0F8bCZOoFHX0jFM4+bwNqOKujbv90=' 'sha256-zDoKDigpgpKnMKXQ1PMXUNqG1nDR7/0KlMazHLznt9w='; img-src 'self' data:; font-src 'self'; connect-src 'self' https://ingesteer.services-prod.nsvcs.net;"

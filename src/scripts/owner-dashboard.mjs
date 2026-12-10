@@ -1,3 +1,5 @@
+// Handles the owner dashboard functionality, including authentication, control synchronization, and guide evaluation.
+
 import { evaluateAdaptationPromotion } from "../server/adaptation-policy.mjs";
 import {
   acceptInvite,
@@ -6,7 +8,7 @@ import {
   logout as identityLogout,
   requestPasswordRecovery,
   updateUser,
-} from "@netlify/identity";
+} from "@netlify/identity"; // Handles authentication and user management via Netlify Identity.
 
 /** @typedef {{ responses: number, votes: number, upVotes: number }} VoteCounts */
 /** @typedef {VoteCounts & { halves: VoteCounts[] }} ExperimentArm */
@@ -69,6 +71,7 @@ let signingOut = false;
 const experimentPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Synchronizes the state of dashboard controls based on authentication and dashboard status.
 function syncControls() {
   const blocked = !dashboardConfirmed || authBusy || signingOut || controlBusy;
   document
@@ -86,7 +89,7 @@ function syncControls() {
   if (confirmApproval instanceof HTMLButtonElement)
     confirmApproval.disabled = blocked || !pendingCandidate;
 }
-
+// Hides the dashboard and resets relevant state variables.
 function hideDashboard() {
   dashboardConfirmed = false;
   pendingCandidate = null;
@@ -97,6 +100,7 @@ function hideDashboard() {
   syncControls();
 }
 
+// Sets the status message in the dashboard.
 /** @param {string} message */
 function setStatus(message) {
   if (status instanceof HTMLElement) {
@@ -104,6 +108,7 @@ function setStatus(message) {
   }
 }
 
+// Generates a user-friendly error message for identity-related errors.
 function identityErrorMessage(error, fallback) {
   if (
     error instanceof Error &&
@@ -188,6 +193,7 @@ async function boundedFetch(url, options) {
   }
 }
 
+// Validates the structure and content of the dashboard data object.
 /** @param {DashboardData | null} data */
 function validDashboard(data) {
   if (!data || data.authenticated !== true) return false;
@@ -241,6 +247,7 @@ function validDashboard(data) {
   );
 }
 
+// Validates the structure and content of a guide policy object.
 /** @param {GuidePolicy | null} policy */
 function validGuidePolicy(policy) {
   if (policy === null) return true; // Storage unavailable is a legitimate fallback.
@@ -268,6 +275,7 @@ function validGuidePolicy(policy) {
     : policy.ActiveLimit === 5 && policy.ExperimentStart === null;
 }
 
+// Validates the structure and content of a guide evaluation object.
 /** @param {GuideEvaluation | null} evaluation */
 function validEvaluation(evaluation) {
   if (evaluation === null) return true;
@@ -309,6 +317,7 @@ function validEvaluation(evaluation) {
   );
 }
 
+// Restores the login form and resets relevant state variables.
 function restoreLogin() {
   controlBusy = false;
   inviteToken = null;
@@ -331,6 +340,7 @@ function restoreLogin() {
   if (email instanceof HTMLElement) email.focus();
 }
 
+// Appends table cells to a row based on the provided values.
 /** @param {HTMLTableRowElement} row @param {(string | number | null)[]} values */
 function appendCells(row, values) {
   for (const value of values) {
@@ -341,6 +351,7 @@ function appendCells(row, values) {
   }
 }
 
+// Displays the dashboard with the provided data, populating aggregates, feedback, and behavior changes.
 /** @param {DashboardData} data */
 function showDashboard(data) {
   if (

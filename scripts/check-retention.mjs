@@ -3,8 +3,9 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { getDatabaseClient } from "../src/server/sql.mjs";
 
-const KEYS = ["votes", "experiments", "aggregates", "changes"];
+const KEYS = ["votes", "experiments", "aggregates", "changes"]; // Keys corresponding to retention counts for different record types
 
+// Checks the retention status of various record types in the database.
 export async function checkRetention({ getClient = getDatabaseClient } = {}) {
   const database = await getClient();
   const rows = await database.sql`
@@ -28,6 +29,7 @@ export async function checkRetention({ getClient = getDatabaseClient } = {}) {
   );
 }
 
+// Main entry point for the script, handling command-line arguments and invoking the retention check.
 async function main(args) {
   if (args.length !== 1 || args[0] !== "--check") {
     throw new Error("Invalid invocation.");

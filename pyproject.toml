@@ -1,11 +1,14 @@
+# Configure automated Python testing.
 [tool.pytest.ini_options]
-testpaths = ["tests", "scripts/tests"]
-addopts = ["-p", "no:anyio", "-p", "no:langsmith_plugin"]
+testpaths = ["tests", "scripts/tests"]  # Directories containing test suites.
+addopts = ["-p", "no:anyio", "-p", "no:langsmith_plugin"]  # Disable unused pytest plugins.
 
+# Configure consistent Python formatting.
 [tool.black]
-line-length = 88
-target-version = ["py312"]
+line-length = 88             # Black's standard line-length convention.
+target-version = ["py312"]   # Target Python 3.12.
 
+# Configure Python linting and formatting.
 [tool.ruff]
-line-length = 88
-target-version = "py312"
+line-length = 88           # Keep line length consistent with Black.
+target-version = "py312"   # Analyze code as Python 3.12.

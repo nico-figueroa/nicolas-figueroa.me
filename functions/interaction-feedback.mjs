@@ -1,3 +1,5 @@
+// Handles incoming interaction feedback, validates it, enforces rate limits, and records it.
+
 import {
   consumeRateLimit,
   jsonResponse,
@@ -8,9 +10,10 @@ import { verifyInteractionClaims } from "../src/server/interactions.mjs";
 import { consumeInteractionVote } from "../src/server/interactions-store.mjs";
 import { MAX_FEEDBACK_BODY_BYTES } from "../src/shared/interaction-token.mjs";
 
-const ALLOWED_MODULES = new Set(["guide", "fit"]);
-const ALLOWED_VOTES = new Set(["up", "down"]);
+const ALLOWED_MODULES = new Set(["guide", "fit"]); // Modules that are allowed to receive feedback
+const ALLOWED_VOTES = new Set(["up", "down"]); // Valid vote options for feedback
 
+// Handles the interaction feedback request, including method validation, rate limiting, payload parsing, and feedback recording.
 export async function handleInteractionFeedback(
   request,
   context = {},

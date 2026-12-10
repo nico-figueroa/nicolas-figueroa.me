@@ -1,3 +1,5 @@
+// Evaluates job descriptions for fit using AI and validates the results with test cases.
+
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { analyzeFitWithAI } from "../src/server/fit-ai.mjs";

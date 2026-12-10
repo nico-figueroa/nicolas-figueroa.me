@@ -1,22 +1,26 @@
 """Snapshot public GitHub and YouTube profile data for the Guide corpus."""
 
-from __future__ import annotations
+from __future__ import annotations  # Enable postponed evaluation of type annotations
 
-import argparse
-import json
-import urllib.request
-from pathlib import Path
-from typing import Any
-from xml.etree import ElementTree
+import argparse  # Command-line argument parsing module
+import json  # JSON parsing and serialization module
+import urllib.request  # HTTP request handling module
+from pathlib import Path  # Filesystem path manipulation module
+from typing import Any  # Type hinting module
+from xml.etree import ElementTree  # XML parsing module
 
-ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_PATH = ROOT / "src" / "content" / "external-sources.json"
-GITHUB_USER = "nico-figueroa"
-YOUTUBE_CHANNEL_ID = "UCcVPDXtZRYdqw9n_IN3tt6Q"
-YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@Nomandantspointofview"
-ATOM = "{http://www.w3.org/2005/Atom}"
-MEDIA = "{http://search.yahoo.com/mrss/}"
-TIMEOUT_SECONDS = 20
+ROOT = Path(__file__).resolve().parents[1]  # Root directory of the project
+OUTPUT_PATH = (
+    ROOT / "src" / "content" / "external-sources.json"
+)  # Default output file path for the snapshot
+GITHUB_USER = "nico-figueroa"  # GitHub username to fetch data for
+YOUTUBE_CHANNEL_ID = (
+    "UCcVPDXtZRYdqw9n_IN3tt6Q"  # YouTube channel ID to fetch videos for
+)
+YOUTUBE_CHANNEL_URL = "https://www.youtube.com/@Nomandantspointofview"  # Public URL of the YouTube channel
+ATOM = "{http://www.w3.org/2005/Atom}"  # XML namespace for Atom feeds
+MEDIA = "{http://search.yahoo.com/mrss/}"  # XML namespace for media RSS elements
+TIMEOUT_SECONDS = 20  # Timeout for HTTP requests in seconds
 
 
 def _get(url: str) -> bytes:
@@ -97,8 +101,8 @@ def main() -> None:
         newline="\n",
     )
     print(
-        f'Wrote {len(snapshot["github"]["repositories"])} repositories and '
-        f'{len(snapshot["youtube"]["videos"])} videos to {args.output}'
+        f"Wrote {len(snapshot['github']['repositories'])} repositories and "
+        f"{len(snapshot['youtube']['videos'])} videos to {args.output}"
     )
 
 

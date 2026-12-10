@@ -69,6 +69,7 @@ export function handleFitAnalysis(request, context = {}, options = {}) {
     });
 }
 
+// Streams the fit analysis response to the client, keeping the connection alive with heartbeats.
 function streamFitResponse(request, context) {
   const encoder = new TextEncoder();
   const operation = handleFitAnalysis(request, context);

@@ -1,3 +1,5 @@
+// Handles incoming interaction events, validates them, enforces rate limits, and records them.
+
 import {
   consumeRateLimit,
   jsonResponse,
@@ -9,8 +11,9 @@ import {
   validateAggregateEvent,
 } from "../src/server/interactions-store.mjs";
 
-const EVENT_FIELDS = "metric,module,pageKey";
+const EVENT_FIELDS = "metric,module,pageKey"; // Required fields for an aggregate event
 
+// Handles the interaction event request, including method validation, rate limiting, payload parsing, and event recording.
 export async function handleInteractionEvent(
   request,
   context = {},

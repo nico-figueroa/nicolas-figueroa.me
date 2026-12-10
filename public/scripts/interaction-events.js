@@ -1,3 +1,5 @@
+// Handles interaction events on the client side, including page views and link clicks.
+
 (() => {
   const endpoint = "/.netlify/functions/interaction-event";
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -43,7 +45,7 @@
     [/(^|\.)linkedin\.com$/, "linkedin"],
     [/(^|\.)github\.com$/, "github"],
     [/(^|\.)(youtube\.com|youtu\.be)$/, "youtube"],
-  ];
+  ]; // Defines the host categories for external link classification.
 
   // Only a fixed category is sent; the clicked URL never leaves the browser.
   function linkCategory(anchor, url) {

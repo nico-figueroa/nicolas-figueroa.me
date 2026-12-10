@@ -1,3 +1,5 @@
+// Handles owner export requests, enforcing authentication and filtering export data based on allowed fields.
+
 import { getInteractionDashboardData } from "../src/server/interactions-store.mjs";
 import { getOwnerIdentity } from "../src/server/owner-identity.mjs";
 import { jsonResponse } from "../src/server/http.mjs";
